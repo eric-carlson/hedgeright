@@ -1,0 +1,14 @@
+const {chromium}=require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1300,height:850}}); const errs=[]; pg.on('pageerror',e=>errs.push(e.message));
+ await pg.route('**/*',r=>{ const u=r.request().url(); if(u.startsWith('file:')||u.startsWith('data:')) return r.continue();
+   if(u.includes('leaflet.min.js')) return r.fulfill({path:require.resolve('leaflet/dist/leaflet.js'),contentType:'application/javascript'});
+   if(u.includes('leaflet.min.css')) return r.fulfill({path:require.resolve('leaflet/dist/leaflet.css'),contentType:'text/css'});
+   r.abort(); });
+ await pg.goto('file://'+require('path').resolve(__dirname,'../index.html'),{waitUntil:'domcontentloaded'}); await pg.waitForTimeout(2500);
+ await pg.evaluate(()=>{ S=defaultState(); normalizeState(); hideStart(); finishBoot(); document.getElementById('busy').style.display='none'; });
+ const r=await pg.evaluate(()=>{ const o={}; let f=S.species.find(x=>/woodwardia/i.test(x.sci)); o.has=!!f; if(!f){ const base=S.species.find(x=>x.story==='ground'); f=JSON.parse(JSON.stringify(base)); f.id='wf'; f.common='Giant chain fern'; f.sci='Woodwardia fimbriata'; S.species.push(f); } f.tol='shade'; f.regime='perm'; f.drainage='moderate'; f.sun='shade'; f.ht=5; f.rad=2.5; f.moisture='moderate'; f.spacingFt=null;
+  setMode('hedge'); const A=map.getCenter(); const m=toXY([A.lat,A.lng]); const B=toLL([m[0]+256*0.3048,m[1]]); tmpPts=[[A.lat,A.lng],B]; finishDraw(); const h=curHedge();
+  f.goals=Object.fromEntries(Object.keys(f.goals||{poll:0}).map(k=>[k,3])); h.rows[0].comp=[]; populateHedge(h); h.rows[0].comp.push({sp:f.id,role:'ground'}); layoutRow(h,0,null); const pl=h.rows[0].plants; const ferns=pl.filter(p=>p.sp===f.id).map(p=>p.ft);
+  o.n=ferns.length; o.comp=h.rows[0].comp.map(c=>c.sp+':'+c.role).join(','); o.fid=f.id; o.tot=pl.length; o.excl=[planExcluded(f,h),coastalSkipped(h,f)]; const trees=pl.filter(p=>SP(p.sp).story==='over').map(p=>({ft:p.ft,rad3:canopyAt(SP(p.sp),3).rad.toFixed(1),ht3:canopyAt(SP(p.sp),3).ht.toFixed(1),ht10:canopyAt(SP(p.sp),10).ht.toFixed(0),sp:SP(p.sp).common}));
+  o.dist=ferns.slice(0,12).map(ft=>Math.min(...trees.map(t=>Math.abs(t.ft-ft))).toFixed(1)); o.tree=trees.slice(0,3); o.fernht3=canopyAt(f,3).ht.toFixed(1); o.cast=trees.slice(0,3).map(t=>castOf(SP(pl.find(p=>Math.abs(p.ft-t.ft)<.1).sp))); o.scan=[0,5,10,15,20,25,30,35,40,50,60].map(ft=>[ft,+shadeFrac(h,0,ft,f,SHADE_YEAR,[pl]).toFixed(2),+shadeFrac(h,0,ft,f,10,[pl]).toFixed(2)]); o.shade=ferns.slice(0,12).map(ft=>+shadeFrac(h,0,ft,f,SHADE_YEAR,[pl]).toFixed(2)); o.sun=[10,12,14,16].map(x=>{const a=sunAt(origin()[0],x,21);return [a.alt.toFixed(0),a.az.toFixed(0)]}); o.lat=origin()[0]; return o; });
+ console.log(JSON.stringify(r),errs); await b.close(); })();

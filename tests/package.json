@@ -1,0 +1,1 @@
+{"name":"hedgeright-tests","private":true,"dependencies":{"playwright":"*","leaflet":"1.9.4"}}

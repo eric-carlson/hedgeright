@@ -1,0 +1,12 @@
+const {chromium}=require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1300,height:850}}); const errs=[]; pg.on('pageerror',e=>errs.push(e.message));
+ await pg.route('**/*',r=>{ const u=r.request().url(); if(u.startsWith('file:')||u.startsWith('data:')) return r.continue();
+   if(u.includes('leaflet.min.js')) return r.fulfill({path:require.resolve('leaflet/dist/leaflet.js'),contentType:'application/javascript'});
+   if(u.includes('leaflet.min.css')) return r.fulfill({path:require.resolve('leaflet/dist/leaflet.css'),contentType:'text/css'});
+   r.abort(); });
+ await pg.goto('file://'+require('path').resolve(__dirname,'../index.html'),{waitUntil:'domcontentloaded'}); await pg.waitForTimeout(2500);
+ await pg.evaluate(()=>{ S=defaultState(); normalizeState(); hideStart(); finishBoot(); document.getElementById('busy').style.display='none'; });
+ const r=await pg.evaluate(async()=>{ _speciesGridDraft=S.species.slice(0,6).map(x=>JSON.parse(JSON.stringify(x))); window.loadCatalog=async()=>{}; CFN_DELAY_MS=0; window.cfnSleep=async()=>{};
+  let n=0; window.fetchNurseryUpdate=async sp=>{ n++; if(n===2){ const e=new Error('not listed'); e.notFound=true; throw e; } if(n===4) throw new Error('HTTP 502 from the Worker'); return {merged:sp,changed:[]}; };
+  await sgUpdateAll(); const d=document.getElementById('dlgB'); return {dlg:d?d.innerText:'none'}; });
+ console.log(JSON.stringify(r),errs); await b.close(); })();

@@ -1,0 +1,17 @@
+const {chromium}=require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1300,height:850}}); const errs=[]; pg.on('pageerror',e=>errs.push(e.message));
+ await pg.route('**/*',r=>{ const u=r.request().url(); if(u.startsWith('file:')||u.startsWith('data:')) return r.continue();
+   if(u.includes('leaflet.min.js')) return r.fulfill({path:require.resolve('leaflet/dist/leaflet.js'),contentType:'application/javascript'});
+   if(u.includes('leaflet.min.css')) return r.fulfill({path:require.resolve('leaflet/dist/leaflet.css'),contentType:'text/css'});
+   r.abort(); });
+ await pg.goto('file://'+require('path').resolve(__dirname,'../index.html'),{waitUntil:'domcontentloaded'}); await pg.waitForTimeout(2500);
+ await pg.evaluate(()=>{ S=defaultState(); normalizeState(); hideStart(); finishBoot(); document.getElementById('busy').style.display='none'; UI.confirm=async()=>true; UI.toast=()=>{}; });
+ const r=await pg.evaluate(async()=>{ try{ const o={}; setMode('hedge'); const c=map.getCenter(); const a=map.containerPointToLatLng([300,400]), b2=map.containerPointToLatLng([600,400]); tmpPts=[[a.lat,a.lng],[b2.lat,b2.lng]]; finishDraw(); const h=curHedge(); populateHedge(h);
+  o.plants=hedgeStats(h).n; const rules={}; for(const k of ['flagged','woody','all']){ setBasketRule(k); rules[k]=basketTotal(); } o.rules=rules;
+  setBasketRule('woody'); const L=otherCostLines().filter(l=>l.group==='Planting supplies'); o.line=L.map(l=>l.name+' '+l.qty+' '+l.unit); o.sum=L.reduce((a,l)=>a+l.qty,0);
+  costPriceKey('bom:'+L[0].name,'2.5'); o.cost=otherCostLines().filter(l=>l.group==='Planting supplies').map(l=>otherLineCost(l));
+  o.ui=/Gopher baskets for/.test(otherCostsHtml()); o.persist=R().basketRule;
+  const html=await projectReportDoc([h],()=>{}); o.rep=/Planting supplies/.test(html)&&/Gopher basket for/.test(html);
+  cgRender(); o.grid=/Gopher basket/.test(document.getElementById('costGrid').textContent);
+  return o; }catch(e){ return 'ERR '+e.message+e.stack.slice(0,500); } });
+ console.log(JSON.stringify(r),errs); await b.close(); })();

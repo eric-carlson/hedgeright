@@ -1,0 +1,16 @@
+const {chromium}=require('playwright');
+(async()=>{ const b=await chromium.launch(); const pg=await b.newPage({viewport:{width:1300,height:850}}); const errs=[]; pg.on('pageerror',e=>errs.push(e.message));
+ await pg.route('**/*',r=>{ const u=r.request().url(); if(u.startsWith('file:')||u.startsWith('data:')) return r.continue();
+   if(u.includes('leaflet.min.js')) return r.fulfill({path:require.resolve('leaflet/dist/leaflet.js'),contentType:'application/javascript'});
+   if(u.includes('leaflet.min.css')) return r.fulfill({path:require.resolve('leaflet/dist/leaflet.css'),contentType:'text/css'});
+   r.abort(); });
+ await pg.goto('file://'+require('path').resolve(__dirname,'../index.html'),{waitUntil:'domcontentloaded'}); await pg.waitForTimeout(2500);
+ await pg.evaluate(()=>{ S=defaultState(); normalizeState(); hideStart(); finishBoot(); document.getElementById('busy').style.display='none'; UI.confirm=async()=>true; UI.toast=()=>{}; });
+ const r=await pg.evaluate(async()=>{ try{ const o={}; const cp=S.species.find(s=>s.id==='cparryi'), mm=S.species.find(s=>s.id==='alder'||s.moisture==='wet');
+  const f=(sp,seep)=>speciesFit(sp,{wet:0.7,seep,seepWhy:'x',soil:null,waterFt:20,aspectDeg:null,slopePct:0},null);
+  o.ceanNear=f(cp,0.8).score.toFixed(2); o.ceanFar=speciesFit(cp,{wet:0.2,seep:0,soil:null,waterFt:null,aspectDeg:null,slopePct:0},null).score.toFixed(2); o.wetNear=f(mm,0.8).score.toFixed(2); o.bad=f(cp,0.8).bad.slice(-1);
+  setMode('hedge'); const a=map.containerPointToLatLng([300,400]), b2=map.containerPointToLatLng([600,400]); tmpPts=[[a.lat,a.lng],[b2.lat,b2.lng]]; finishDraw(); const h=curHedge(); populateHedge(h);
+  const isl=S.species.find(s=>s.id==='cparryi'); isl.coastal=true; o.isl=isl&&isl.common; if(isl){ h.rows[0].plants.push({sp:isl.id,ft:5}); } showTab('goals'); renderPanels(); 
+  o.dbg=[coastalSkipped(h,isl),(reqIds(h)||[]).includes(isl.id),planExcluded(h).includes(isl.id)]; const L0=document.getElementById('slList'); o.list=L0?L0.innerHTML.length+' '+/Ceanothus parryi/.test(L0.innerHTML):'nolist'; o.note=/coastal or island species, 1 planted/.test((paintShortlist(),(document.getElementById('slList')||{innerHTML:'none'}).innerHTML));
+  return o; }catch(e){ return 'ERR '+e.message+e.stack.slice(0,500); } });
+ console.log(JSON.stringify(r),errs); await b.close(); })();
