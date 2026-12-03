@@ -94,7 +94,7 @@ function decodeEntities(s) {
    site means adding it here and writing a small adapter in the app (WEB_SOURCES). */
 const SRC_SITES = {
   'calscape.org': { origin: 'https://calscape.org', ok: (u) => u.pathname === '/search' ? false : /^\/(plant\/\d+\/)?[^\/]+$/.test(u.pathname) },
-  'www.calflora.org': { origin: 'https://www.calflora.org', ok: (u) => (u.pathname === '/app/taxon' && /^\d+$/.test(u.searchParams.get('crn') || '')) || (u.pathname === '/cgi-bin/species_query.cgi' && /^[A-Za-z .+-]{3,80}$/.test(u.searchParams.get('where-taxon') || '')) }, /* the second form redirects to the taxon page, which is how a species with no stored Calflora number is found */
+  'www.calflora.org': { origin: 'https://www.calflora.org', ok: (u) => u.pathname === '/app/taxon' && /^\d+$/.test(u.searchParams.get('crn') || '') }, /* by Calflora number only: its robots.txt disallows /cgi-bin, the by-name search */
 };
 SRC_SITES['calflora.org'] = SRC_SITES['www.calflora.org'];
 SRC_SITES['www.calscape.org'] = SRC_SITES['calscape.org'];
@@ -203,7 +203,7 @@ async function identify(request, env) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     /* Whatever happens below, always return a response carrying CORS_HEADERS — an
        unhandled exception otherwise produces Cloudflare's own generic error page,
        which has none, and the browser reports that as a CORS failure with no hint
@@ -233,6 +233,32 @@ async function handle(request, env) {
       return new Response(raw === null ? 'null' : raw, { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } });
     }
 
+    /* Calscape and Calflora plant pages, for anyone (the demo included). Like /demo-species it only reads. It is not a general proxy: the address
+       must be a Calscape plant page or a Calflora taxon page, robots.txt is read first and obeyed, and a page is cached for an hour. */
+    if (url.pathname === '/source') {
+      if (request.method !== 'GET') return new Response('Method not allowed', { status: 405, headers: CORS_HEADERS });
+      let t;
+      try { t = new URL(url.searchParams.get('url') || ''); } catch (e) { return new Response('Invalid url', { status: 400, headers: CORS_HEADERS }); }
+      const site = SRC_SITES[t.hostname];
+      if (t.protocol !== 'https:' || !site || !site.ok(t)) return new Response('That address is not one this tool reads (Calscape plant pages and Calflora taxon pages only)', { status: 400, headers: CORS_HEADERS });
+      /* Pages already read in the last hour come from the Worker's cache, so a crowd of demo visitors cannot send more than one request an hour per page to Calscape or Calflora. */
+      const cache = caches.default, ck = new Request('https://hedgeright-cache.invalid/source?url=' + encodeURIComponent(t.toString()));
+      const hit = await cache.match(ck);
+      if (hit) return new Response(hit.body, { status: 200, headers: { ...CORS_HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Crawl-Delay': hit.headers.get('X-Crawl-Delay') || '0', 'X-Final-Url': hit.headers.get('X-Final-Url') || t.toString(), 'Access-Control-Expose-Headers': 'X-Crawl-Delay, X-Final-Url' } });
+      let rob;
+      try { rob = await srcRobots(site.origin); } catch (e) { return new Response((e && e.message) || String(e), { status: 502, headers: CORS_HEADERS }); }
+      if (!robotsAllows(rob.rules, t.pathname + t.search)) return new Response('robots.txt disallows fetching that page', { status: 403, headers: CORS_HEADERS });
+      let pageResp;
+      try { pageResp = await fetch(t.toString(), { headers: { 'User-Agent': CFN_UA }, redirect: 'follow' }); }
+      catch (e) { return new Response('Could not reach that page: ' + ((e && e.message) || String(e)), { status: 502, headers: CORS_HEADERS }); }
+      let fin; try { fin = new URL(pageResp.url); } catch (e) { fin = t; }
+      if (!SRC_SITES[fin.hostname]) return new Response('That page redirected somewhere this tool does not read', { status: 502, headers: CORS_HEADERS });
+      if (pageResp.status === 404) return new Response('Page not found at the source', { status: 404, headers: { ...CORS_HEADERS, 'X-Source': 'missing', 'X-Crawl-Delay': String(rob.delay || 0), 'Access-Control-Expose-Headers': 'X-Crawl-Delay, X-Final-Url, X-Source' } });
+      if (!pageResp.ok) return new Response('That page returned HTTP ' + pageResp.status, { status: 502, headers: CORS_HEADERS });
+      const body = (await pageResp.text()).slice(0, 900000);
+      ctx.waitUntil(cache.put(ck, new Response(body, { headers: { 'Cache-Control': 'public, max-age=3600', 'X-Crawl-Delay': String(rob.delay || 0), 'X-Final-Url': fin.toString() } })));
+      return new Response(body, { status: 200, headers: { ...CORS_HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Crawl-Delay': String(rob.delay || 0), 'X-Final-Url': fin.toString(), 'Access-Control-Expose-Headers': 'X-Crawl-Delay, X-Final-Url' } });
+    }
     const who = await identify(request, env);
     if (!who) {
       return new Response('Unauthorized', { status: 401, headers: CORS_HEADERS });
@@ -358,26 +384,6 @@ async function handle(request, env) {
         { headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } });
     }
 
-    if (url.pathname === '/source') {
-      if (!canEdit(who)) return new Response('Forbidden — owner or editor only', { status: 403, headers: CORS_HEADERS });
-      if (request.method !== 'GET') return new Response('Method not allowed', { status: 405, headers: CORS_HEADERS });
-      let t;
-      try { t = new URL(url.searchParams.get('url') || ''); } catch (e) { return new Response('Invalid url', { status: 400, headers: CORS_HEADERS }); }
-      const site = SRC_SITES[t.hostname];
-      if (t.protocol !== 'https:' || !site || !site.ok(t)) return new Response('That address is not one this tool reads (Calscape plant pages and Calflora taxon pages only)', { status: 400, headers: CORS_HEADERS });
-      let rob;
-      try { rob = await srcRobots(site.origin); } catch (e) { return new Response((e && e.message) || String(e), { status: 502, headers: CORS_HEADERS }); }
-      if (!robotsAllows(rob.rules, t.pathname + t.search)) return new Response('robots.txt disallows fetching that page', { status: 403, headers: CORS_HEADERS });
-      let pageResp;
-      try { pageResp = await fetch(t.toString(), { headers: { 'User-Agent': CFN_UA }, redirect: 'follow' }); }
-      catch (e) { return new Response('Could not reach that page: ' + ((e && e.message) || String(e)), { status: 502, headers: CORS_HEADERS }); }
-      let fin; try { fin = new URL(pageResp.url); } catch (e) { fin = t; }
-      if (!SRC_SITES[fin.hostname]) return new Response('That page redirected somewhere this tool does not read', { status: 502, headers: CORS_HEADERS });
-      if (pageResp.status === 404) return new Response('Page not found at the source', { status: 404, headers: { ...CORS_HEADERS, 'X-Source': 'missing', 'X-Crawl-Delay': String(rob.delay || 0), 'Access-Control-Expose-Headers': 'X-Crawl-Delay, X-Final-Url, X-Source' } });
-      if (!pageResp.ok) return new Response('That page returned HTTP ' + pageResp.status, { status: 502, headers: CORS_HEADERS });
-      const body = (await pageResp.text()).slice(0, 900000);
-      return new Response(body, { status: 200, headers: { ...CORS_HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Crawl-Delay': String(rob.delay || 0), 'X-Final-Url': fin.toString(), 'Access-Control-Expose-Headers': 'X-Crawl-Delay, X-Final-Url' } });
-    }
     if (url.pathname === '/harvest') {
       /* Owner-only. Fetches one Cal Flora Nursery species page server-side (the
          browser can't — calfloranursery.com sets no CORS headers for cross-origin
