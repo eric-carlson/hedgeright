@@ -432,25 +432,18 @@ async function handle(request, env) {
       if (!pageResp.ok) {
         return new Response('That page returned HTTP ' + pageResp.status, { status: 502, headers: CORS_HEADERS });
       }
-      const chunks = [];
-      let buf = '';
-      const rewriter = new HTMLRewriter()
-        .on('script', { element(el) { el.remove(); } })
-        .on('style', { element(el) { el.remove(); } })
-        .on('nav', { element(el) { el.remove(); } })
-        .on('footer', { element(el) { el.remove(); } })
-        .on('body *', {
-          text(t) {
-            buf += t.text;
-            if (t.lastInTextNode) {
-              const s = buf.trim();
-              if (s) chunks.push(s);
-              buf = '';
-            }
-          },
-        });
+      /* The page's text, one line per text node. This used to run HTMLRewriter with a text handler on every
+         element, which on a large page (oaks, plants with long inventory tables) used more CPU than a Worker
+         is allowed and came back as Cloudflare error 1102. Plain string work is far cheaper. */
       const raw = await pageResp.text();
-      await rewriter.transform(new Response(raw)).text();
+      const bodyAt = raw.search(/<body\b/i);
+      const chunks = (bodyAt >= 0 ? raw.slice(bodyAt) : raw)
+        .replace(/<!--[\s\S]*?-->/g, ' ')
+        .replace(/<(script|style|nav|footer)\b[\s\S]*?<\/\1\s*>/gi, ' ')
+        .replace(/<[^>]*>/g, '\n')
+        .split('\n')
+        .map((x) => x.trim())
+        .filter(Boolean);
       const lines = chunks;
       const plain = lines.join('\n');
       /* Cal Flora Nursery's pages use two different layouts, confirmed against a
@@ -477,7 +470,17 @@ async function handle(request, env) {
       if (tax.found) SECTION_LABELS.forEach((k) => { sections[k] = tax.labels[k] || []; });
       const landmark = lines.findIndex((l) => l.startsWith('Click on a characteristic from the list below'));
       const commonName = landmark >= 1 ? lines[landmark - 1] : null;
-      const botanicalName = landmark >= 2 ? lines[landmark - 2] : null;
+      let botanicalName = landmark >= 2 ? lines[landmark - 2] : null;
+      /* A page without the landmark line (a layout variant): fall back to a scientific name in the page title or the first heading. */
+      if (!botanicalName) {
+        const BIN = /^[A-Z][a-z]+ (?:[x\u00d7] )?[a-z-]+(?: (?:subsp|ssp|var)\. [a-z-]+)?(?: '[^']+')?$/;
+        const t = /<title[^>]*>([^<]*)<\/title>/i.exec(raw), h = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(raw);
+        for (const cand of [t && t[1], h && h[1]]) {
+          if (!cand) continue;
+          const first = cand.replace(/<[^>]*>/g, '').split(/\s+[|\u2013\u2014-]\s+|\s*\(/)[0].trim();
+          if (BIN.test(first)) { botanicalName = first; break; }
+        }
+      }
       const sizeLines = sections['Size'] || [];
       const heightLine = sizeLines.find((l) => /^Average Height/i.test(l));
       const widthLine = sizeLines.find((l) => /^Average Width/i.test(l));

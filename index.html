@@ -547,7 +547,7 @@ body.wide{--panelW:560px}
 <div id="importGrid">
   <div id="igBar">
     <h2>Import from Cal Flora Nursery</h2>
-    <input id="igUrl" type="text" autocomplete="off" spellcheck="false" placeholder="Paste a Plant Finder address (filters applied on their site), then press Load"
+    <input id="igUrl" type="text" autocomplete="off" spellcheck="false" placeholder="Paste a Plant Finder address (filters applied on their site) or one plant's page address, then press Load"
       onkeydown="if(event.key==='Enter'){ event.preventDefault(); igLoad(); }">
     <button class="small primary" id="igLoad" onclick="igLoad()" title="Lists the plants that address matches and loads each one into the sheet below, one request a second.">Load</button>
     <button class="small danger" id="igStop" style="display:none" onclick="igCancel()">Stop</button>
@@ -984,6 +984,11 @@ function cfnFacts(h){ const pairs=[['Plant type',h.plantType],['Native',h.native
 function mapDrainage(text){ text=(text||'').toLowerCase(); if(text.includes('clay')) return 'tolerant'; if(text.includes('well-drain')||text.includes('well drain')||text.includes('sandy')||text.includes('sharp')) return 'sharp'; return null; }
 function mapBloomMonths(s){ const seasons={winter:[12,1,2],spring:[3,4,5],summer:[6,7,8],fall:[9,10,11],autumn:[9,10,11]}; s=(s||'').toLowerCase(); let months=[]; Object.keys(seasons).forEach(k=>{ if(s.includes(k)) months=months.concat(seasons[k]); }); return months.length?Array.from(new Set(months)).sort((a,b)=>a-b):null; }
 function parseSizeMid(s){ if(!s) return null; const m=s.match(/(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)/); if(m) return Math.round(((+m[1]+ +m[2])/2)*10)/10; const m2=s.match(/(\d+(?:\.\d+)?)/); return m2?+m2[1]:null; }
+/* The selection a scientific name carries ('Siskiyou', (cream colored flowers), var. arachnoideum), or ''. A bracketed old genus before the epithet is not one. */
+function varietyOf(sci){ let t=String(sci||'').trim().replace(/\s\([A-Za-z. ]+\)(?=\s+[a-z])/g,''); const q=/['\u2018"]([^'\u2018\u2019"]{2,40})['\u2019"]/.exec(t); if(q) return q[1].trim();
+  const rest=t.replace(/^\S+\s+\S+\s*/,'').trim(), p=/^\(([^)]{2,40})\)$/.exec(rest); if(p) return p[1].trim(); const v=/^(var\.|subsp\.|ssp\.)\s+([a-z-]+)/i.exec(rest); if(v) return v[1].toLowerCase()+' '+v[2]; const d=/^[-\u2013\u2014]\s*(.{2,40})$/.exec(rest); return d?d[1].trim():''; }
+/* A new species' common name with its selection added, so selections of one plant do not all read the same: "Woolly Sunflower - Siskiyou". Applied on import only; an existing entry keeps its name. */
+function withVariety(common,sci){ const v=varietyOf(sci); if(!v||!common) return common; return common.toLowerCase().includes(v.toLowerCase())?common:common+' - '+v; }
 function slugifyId(s){ const base=(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'').slice(0,12); return base||uid().slice(0,8); }
 function parseBloomRange(s){ if(!s) return null;
   const MONTHS={january:1,february:2,march:3,april:4,may:5,june:6,july:7,august:8,september:9,october:10,november:11,december:12};
@@ -1040,7 +1045,7 @@ function mapHarvestToDraft(h,opts){ opts=opts||{}; const inv=cfnInventory(h);
   const widthMid=parseSizeMid(h.width);
   const refKeys={plantType:'Plant type',growthRate:'Growth rate',dormancy:'Dormancy',summerIrrigation:'Summer irrigation',coldTolerance:'Cold tolerance',precipitation:'Annual precip',wetSeason:'Wet season',elevation:'Elevation',hardiness:'Hardiness',soilPh:'Soil pH',soilTextures:'Soil textures',lifeform:'Life form',family:'Family',genus:'Genus',rarityRank:'CA Rare Plant Rank',communities:'Plant communities'};
   const ref=Object.keys(refKeys).map(k=>h[k]?(refKeys[k]+': '+h[k]):null).filter(Boolean).join(' · ');
-  const fresh={ id:slugifyId(h.commonName||h.botanicalName), common:titleCaseName(h.commonName), sci:h.botanicalName||'',
+  const fresh={ id:slugifyId(h.commonName||h.botanicalName), common:withVariety(titleCaseName(h.commonName),h.botanicalName), sci:h.botanicalName||'',
     color:pickSpeciesColor(), spacingFt:null, gph:null, emitters:null, basket:false, regime:null,
     moisture:h.waterNeeds?mapWaterNeeds(h.waterNeeds):(mapCfnWater(h.water,h.siteConditions)||mapMoisture(h.water)), drainage:mapSoilDrainage(h.soilDrainage)||mapDrainageFromTextures(h.soilTextures)||mapDrainage(h.siteConditions||h.rawText), sun:mapSun(h.exposure),
     riparianFt:null, bloom:parseBloomRange(h.bloomPeriod)||mapBloomMonths(h.bloomTime), risk:null, story:mapStory(h.plantType||h.lifeform),
@@ -1052,12 +1057,19 @@ function mapHarvestToDraft(h,opts){ opts=opts||{}; const inv=cfnInventory(h);
     conf:'draft', source:h.sourceUrl||null,
     northBay:cfnNorthBay(h.native), price:inv.price, container:inv.container, stock:inv.stock, priceAsOf:inv.asOf,
     containers:inv.all&&inv.all.length?inv.all.map(c=>({container:c.container,price:c.price,stock:c.stock})):null };
+  /* Native status from the nursery's own Native category ("California Native", "North Bay Native"), through the same rules as the Fill blanks step
+     (garden hybrids are Non-Native, a quoted cultivar of a native is Native-Nursery Cultivar). The page's word wins over a blank, never over a hybrid. */
+  { const nat=/california native|north bay native/i.test(String(h.native||'')), r=nativeStatusFor(fresh);
+    fresh.origin=r&&r.v?r.v:(nat?(/['\u2018\u2019"]/.test(fresh.sci+' '+fresh.common)?'Native-Nursery Cultivar':'Native'):null); }
   const existing=opts.into||findExistingSpecies(h,fresh.id,opts.strict); /* into: merge into this very entry (a spreadsheet row not yet saved) instead of searching the library */
   if(!existing) return fresh;
   const merged=JSON.parse(JSON.stringify(existing));
   const addNote=opts.factsOnly?cfnFacts(h):ref;
   if(!merged.notes) merged.notes=fresh.notes;
   else if(addNote&&!merged.notes.includes(addNote)) merged.notes=merged.notes+' | '+addNote;
+  /* An existing entry still named plain "Woolly Sunflower" takes the selection too ("Woolly Sunflower - Siskiyou"), so the row shown in the import window
+     is the name the library will hold. A name you changed yourself is left alone. */
+  { const plain=titleCaseName(h.commonName); if(plain&&merged.common&&String(merged.common).trim().toLowerCase()===plain.trim().toLowerCase()&&fresh.common!==plain) merged.common=fresh.common; }
   fillGaps(merged,fresh); mergePrice(merged,fresh);
   merged.matchedId=existing.id;
   return merged; }
@@ -1268,7 +1280,7 @@ function draftFromJSON(obj){
     moisture:null, drainage:null, sun:null, riparianFt:null, bloom:null, risk:null, story:null,
     ht:null, rad:null, T:null, cast:null, tol:null, spreads:false, allelo:0,
     replace:null, fail:'', trigger:'', notes:'', conf:'draft', source:null,
-    northBay:null, coastal:null, pierce:null, seen25:null, seenAt:null, price:null, container:null, stock:null, priceAsOf:null, containers:null }, obj);
+    northBay:null, coastal:null, pierce:null, seen25:null, seenAt:null, seenKm:null, price:null, container:null, stock:null, priceAsOf:null, containers:null }, obj);
   if(!obj.color) d.color=pickSpeciesColor();
   d.root=Object.assign({cls:null,depth:null,lat:null},obj.root||{});
   d.goals=Object.assign({poll:0,wild:0,screen:0,barrier:0,bank:0,fire:0,lowWater:0,fodder:0,fast:0,lowMaint:0},obj.goals||{});
@@ -1436,10 +1448,8 @@ async function igHarvestList(run,todo,delay,problems,opts){ opts=opts||{}; let s
   const tally=()=>nw+' new species · '+nsel+' named selections · '+up+' updating existing'+(problems.length?' · '+problems.length+' problem'+(problems.length===1?'':'s'):'');
   for(let i=0;i<todo.length&&!run.cancel;i++){ const p=todo[i]; igSay('Loading '+(i+1)+' of '+todo.length+': '+p.name+'…'); igp.set(i,todo.length,p.name,tally(),{countText:i+' of '+todo.length+' plants'});
     try{
-      const r=await fetch(CLOUD_SYNC_BASE+'/harvest?url='+encodeURIComponent(p.url),{headers:{'Authorization':'Bearer '+accessCode()}});
-      if(run.abandon) return {got,aborted:true}; if(!r.ok) throw new Error((await r.text().catch(()=>''))||('HTTP '+r.status));
-      const h=await r.json(); if(run.abandon) return {got,aborted:true}; h.sourceUrl=p.url;
-      if(!h.botanicalName) throw new Error('no scientific name found on the page (its layout may have changed)');
+      const h=await harvestGet(p.url); if(run.abandon) return {got,aborted:true}; h.sourceUrl=p.url;
+      if(!h.botanicalName) throw new Error(/Choose one or more characteristics/i.test(h.rawText||'')?'that address is not a plant page (the nursery sent it to its plant finder, so the plant is not listed)':'no scientific name found on the page (its layout may have changed)');
       const d=mapHarvestToDraft(h,{strict:true,factsOnly:true}); if(!d.matchedId) d.id=igUniqueId(p.slug);
       /* The data comes straight from the nursery's own page and every row is looked over, and can be edited, before
          Accept, so a row arrives as literature, not as an unreviewed draft. This covers a row that updates a species
@@ -1465,7 +1475,7 @@ async function igListShowAll(u){ const r=await fetch(CLOUD_SYNC_BASE+'/catalog-a
   return {plants:doc.plants.map(c=>({slug:c.slug,url:c.url,name:c.sci})),crawl:+(r.headers&&r.headers.get&&r.headers.get('X-Crawl-Delay'))||0}; }
 async function igLoad(){ if(_igRun.running) return;
   const raw=(igEl('igUrl').value||'').trim(); let u;
-  try{ u=new URL(raw); }catch(e){ igSay('Paste the address of a Plant Finder or category page from calfloranursery.com.'); return; }
+  try{ u=new URL(raw); }catch(e){ igSay('Paste the address of a Plant Finder page, a category page or one plant\u2019s page from calfloranursery.com.'); return; }
   if(!/(^|\.)calfloranursery\.com$/.test(u.hostname)){ igSay('Only calfloranursery.com pages are supported.'); return; }
   /* Always start from page 1, whatever page the pasted address was on. */
   [...u.searchParams.keys()].filter(k=>/^query-.*-page$/.test(k)).forEach(k=>u.searchParams.delete(k)); u.pathname=u.pathname.replace(/page\/\d+\/$/,'');
@@ -1473,7 +1483,9 @@ async function igLoad(){ if(_igRun.running) return;
   const problems=[]; let delay=CFN_DELAY_MS;
   igp.open(0,{title:'Importing from the nursery',unit:'plants'}); igp.set(0,0,'','',{indeterminate:true,countText:'Listing the matches…'});
   try{
-    let listed=null, note='';
+    let listed=null, note='', single=false;
+    /* One plant's own page (/plants/<name>/): import just that plant, ticked, without listing anything. */
+    { const m=/^\/plants\/([a-z0-9-]+)\/?$/.exec(u.pathname); if(m){ single=true; listed=[{slug:m[1],url:'https://www.calfloranursery.com/plants/'+m[1]+'/',name:m[1].replace(/-/g,' ')}]; } }
     if(u.pathname==='/find-the-right-plant/'){ igSay('Listing every match (one request)…'); igp.set(0,0,'','',{indeterminate:true,countText:'Listing every match (one request)…'}); const one=await igListShowAll(u); if(run.abandon) return; if(one){ listed=one.plants; delay=Math.max(delay,one.crawl*1000); } }
     if(!listed){ /* a category page, or Show All did not apply: list it page by page */
       igp.set(0,0,'','',{indeterminate:true,countText:'Listing the matches…'});
@@ -1490,7 +1502,7 @@ async function igLoad(){ if(_igRun.running) return;
     listed.forEach(p=>{ if(seen.has(p.slug)) return; seen.add(p.slug); if(!have.has(p.slug)) todo.push(p); });
     const already=seen.size-todo.length, capped=todo.length>CFN_MAX_HARVEST; if(capped) todo=todo.slice(0,CFN_MAX_HARVEST);
     if(!todo.length){ igSay(seen.size?'All '+seen.size+' of those plants are already in the sheet.':'No plant links found on that page. Either nothing matches those filters, or the site\u2019s page layout has changed.'); return; }
-    const res=await igHarvestList(run,todo,delay,problems); if(res.aborted) return; const got=res.got;
+    const res=await igHarvestList(run,todo,delay,problems,single?{tickAll:true}:null); if(res.aborted) return; const got=res.got;
     const c=res.counts, ticked=_importDraft.filter(d=>d._ig.accept).length;
     igSay((run.cancel?'Stopped. ':'')+'Loaded '+got+' plant'+(got===1?'':'s')+' ('+c.nw+' new species, '+c.nsel+' named selections, '+c.up+' updating existing'+(already?', '+already+' already in the sheet':'')+'). '+note+(capped?'Only the first '+CFN_MAX_HARVEST+' were loaded; press Load again for the rest. ':'')
       +(got?(ticked?ticked+' ticked: the new species. Named selections and updates start unticked. ':'Nothing is ticked yet: named selections and updates start unticked. Use Tick new or Tick all, or tick the rows you want. ')+'Check or edit the rows, then press Accept.':''));
@@ -1617,11 +1629,18 @@ async function findNurseryUrl(sp){ const u=nurseryUrlOf(sp); if(u) return {url:u
   const exact=m.find(c=>normSci(c.sci)===normSci(sp.sci)); return {url:(exact||m[0]).url,how:'matched by scientific name'}; }
 function nurseryNotFound(sp){ const cv=entryCultivar(sp), nm=sp.sci+(cv?" '"+cv+"'":'');
   const e=new Error('The nursery does not list \u201C'+nm+'\u201D under that name'+(cv?'.':' (it may sell only named forms).')); e.notFound=true; return e; }
+/* One nursery page through the Worker. A Cloudflare error page (the Worker ran out of CPU time, error 1102, or the nursery timed out) is retried
+   twice after a pause and, if it keeps failing, reported in a line instead of the page's HTML. */
+function harvestErrText(status,txt){ txt=String(txt||''); if(/<html|<!DOCTYPE/i.test(txt)){ const code=/cf-error-code">(\d+)/.exec(txt), why=/cf-subheadline[^>]*>([^<]+)/.exec(txt); return 'the Worker failed ('+(code?'Cloudflare error '+code[1]:'HTTP '+status)+(why?': '+why[1].trim():'')+')'; } return txt.slice(0,300)||('HTTP '+status); }
+async function harvestGet(url){ let last='';
+  for(let k=0;k<3;k++){ if(k) await cfnSleep(2500*k);
+    let r; try{ r=await fetch(CLOUD_SYNC_BASE+'/harvest?url='+encodeURIComponent(url),{headers:{'Authorization':'Bearer '+accessCode()}}); }catch(e){ last=String((e&&e.message)||e); continue; }
+    if(r.ok) return r.json(); const t=await r.text().catch(()=>''); last=harvestErrText(r.status,t); if(r.status<500&&r.status!==429) break; }
+  throw new Error(last); }
 async function fetchNurseryUpdate(sp,opts){ opts=opts||{}; if(!sp.sci) throw new Error('this species has no scientific name to look up');
   const f=opts.url?{url:opts.url,how:'the address you gave'}:await findNurseryUrl(sp); if(!f) throw nurseryNotFound(sp);
-  const r=await fetch(CLOUD_SYNC_BASE+'/harvest?url='+encodeURIComponent(f.url),{headers:{'Authorization':'Bearer '+accessCode()}});
-  if(!r.ok) throw new Error((await r.text().catch(()=>''))||('HTTP '+r.status));
-  const h=await r.json(); h.sourceUrl=f.url;
+  const h=await harvestGet(f.url); h.sourceUrl=f.url;
+  if(!h.botanicalName&&/Choose one or more characteristics/i.test(h.rawText||'')){ const e=nurseryNotFound(sp); e.message='The nursery sent \u201C'+(sp.sci||sp.common)+'\u201D\u2019s page to its plant finder, so the plant is no longer listed at that address'; throw e; } /* a retired plant: counted as not found, data kept */
   if(!h.botanicalName) throw new Error('no scientific name was found on that page (its layout may have changed)');
   /* The name on the page must match the species, with two exceptions: a link already saved on the species is
      trusted (it was matched by name, or confirmed, when it was set, and the nursery may since have renamed the
@@ -1695,7 +1714,7 @@ async function autoEnrichSpecies(ids){ if(_autoEnrichBusy||!ids||!ids.length) re
     const patch=(id,f)=>{ const sp=S.species.find(x=>x.id===id); if(sp) f(sp); if(_speciesGridDraft){ const g=_speciesGridDraft.find(x=>x.id===id); if(g) f(g); } };
     for(let i=0;i<todo.length;i++){ const sp=todo[i], b=webSciOf(sp); let n=cache.get(b);
       if(n===undefined){ try{ n=await seenCount(b,c[0],c[1]); cache.set(b,n); streak=0; if(i<todo.length-1) await cfnSleep(1100); }catch(e){ fail++; if(++streak>=3) break; continue; } }
-      if(n!=null){ patch(sp.id,x=>{ x.seen25=n; x.seenAt=today; }); done++; } }
+      if(n!=null){ patch(sp.id,x=>{ x.seen25=n; x.seenAt=today; x.seenKm=SEEN_KM; }); done++; } }
     let nat=0, coa=0, pie=0, nfail=0, ns=0;
     for(const id of ids){ const sp=S.species.find(x=>x.id===id); if(!sp) continue;
       if(sp.coastal==null){ const r=coastalDecide(sp); if(r&&typeof r.v==='boolean'){ patch(id,x=>{ x.coastal=r.v; }); coa++; } } /* communities come with the nursery page, no lookup needed */
@@ -1712,7 +1731,7 @@ async function igAccept(){ if(_igRun.running) return;
   commit('Import '+rows.length+' species from Cal Flora Nursery',()=>{ rows.forEach(r=>{
     const d=JSON.parse(JSON.stringify(r)); const mid=d.matchedId; delete d._ig; delete d.matchedId;
     const k=mid?S.species.findIndex(x=>x.id===mid):-1;
-    if(k>=0){ const o=S.species[k]; d.id=mid; if(d.seen25==null&&o.seen25!=null){ d.seen25=o.seen25; d.seenAt=o.seenAt||null; } if(!d.origin&&o.origin) d.origin=o.origin; if(d.pierce==null&&o.pierce!=null) d.pierce=o.pierce; S.species[k]=d; updated.push(d); }
+    if(k>=0){ const o=S.species[k]; d.id=mid; if(d.seen25==null&&o.seen25!=null){ d.seen25=o.seen25; d.seenAt=o.seenAt||null; d.seenKm=o.seenKm||null; } if(!d.origin&&o.origin) d.origin=o.origin; if(d.pierce==null&&o.pierce!=null) d.pierce=o.pierce; S.species[k]=d; updated.push(d); }
     else{ const base=d.id||'cfn'; let id=base, n=2; while(ids.has(id)) id=base+(n++); d.id=id; ids.add(id); S.species.push(d); added.push(d); } }); });
   if(_speciesGridDraft){ added.concat(updated).forEach(d=>{ const copy=JSON.parse(JSON.stringify(d)); const k=_speciesGridDraft.findIndex(x=>x.id===d.id); if(k>=0) _speciesGridDraft[k]=copy; else _speciesGridDraft.push(copy); });
     sortSpeciesGrid(_sgSortPath||'common'); }
@@ -1766,7 +1785,7 @@ const SG_COLUMNS=[
   {path:'northBay',label:'North Bay',type:'tri',w:72,title:'Native to the North Bay (Sonoma, Napa, Marin) according to the nursery. Blank means no information, which is not the same as No. Feeds the "Local native" goal and the Explore tab\'s North Bay exclusion.'},
   {path:'coastal',label:'Coastal only',type:'tri',w:84,title:'Grows only in coastal climates (dunes, bluffs, coastal scrub, islands) and does poorly inland. Yes species are skipped by Auto-fill, unless a hedgerow allows them on its Shortlist or requires the species. Blank means no information, which is not the same as No. Use the Fill coastal button to propose values.'},
   {path:'pierce',label:"Pierce's host",type:'tri',w:84,title:"Yes: the species hosts the Pierce's disease bacterium (Xylella fastidiosa) and the sharpshooters that carry it. Auto-fill skips Yes species in a hedgerow marked 'Grapevines nearby', unless the species is required or owned. Blank means not on the built-in host list, which is not the same as No; a species can be a host without being on that list. Filled automatically on import; Fill blanks, Pierce's disease hosts fills existing ones."},
-  {path:'seen25',label:'Seen ≤25 km',type:'number',w:76,title:'Research-grade iNaturalist sightings of this species in the wild within 25 km of the ranch. 0 on a tree or shrub means nobody has recorded it nearby, and Auto-fill skips it unless the hedgerow requires it. Blank means not checked yet. Grasses, willows, roses and blackberries are under-recorded, so a low count there proves little. Use Fill blanks, Sightings near the ranch.'},
+  {path:'seen25',label:'Seen ≤40 km',type:'number',w:76,title:'Research-grade iNaturalist sightings of this species in the wild within 40 km of the ranch. 0 on a tree or shrub means nobody has recorded it nearby, and Auto-fill skips it unless the hedgerow requires it. Blank means not checked yet. Grasses, willows, roses and blackberries are under-recorded, so a low count there proves little. Use Fill blanks, Sightings near the ranch.'},
   {path:'color',label:'Map color',type:'color',title:'Color used for this species on the map and in the legend.'},
   {path:'ht',label:'Height ft',type:'number',title:'Mature height, feet.'},
   {path:'rad',label:'Radius ft',type:'number',title:'Mature canopy radius, feet (half of mature width).'},
@@ -1974,12 +1993,15 @@ function coastalFromCommunities(txt){ const parts=String(txt||'').split(/[,;\u00
   return {v:null,mixed:true,why:'only coastal-belt forest or conifer communities, so unclear: '+parts.join(', ')}; }
 function coastalCommunitiesOf(sp){ if(sp.communities) return sp.communities; const m=/Plant communities:\s*([^·\n]+?)(?:\s+·\s|\s+—\s|$)/i.exec(String(sp.notes||'')); return m?m[1].trim():''; }
 /* A species counts as coastal only if it is marked so, or if it is unmarked and on the built-in list of coastal and island natives. An explicit No always wins. This keeps the skip working even when the saved species sheet has no Coastal value for it. */
-function builtinCoastal(sp){ return !!sp&&(COASTAL_ONLY.includes(coastalBinomial(sp))||/blancheae|lyonii|\bmaritima\b/i.test(sp.sci||'')||/\b(island|seaside|catalina)\b/i.test(sp.common||'')); }
+/* A common name with the word Coast or Coastal in it counts as coastal, except the ones that grow well inland here (coast live oak, coast redwood, coast range ..., coast Douglas-fir, coast silktassel). */
+const COASTAL_NAME=/\bcoast(al)?\b/i, COASTAL_NAME_NOT=/\bcoast (live oak|redwood|range|douglas|silktassel)/i;
+function nameCoastal(sp){ const n=String((sp&&sp.common)||''); return COASTAL_NAME.test(n)&&!COASTAL_NAME_NOT.test(n); }
+function builtinCoastal(sp){ return !!sp&&(nameCoastal(sp)||COASTAL_ONLY.includes(coastalBinomial(sp))||/blancheae|lyonii|\bmaritima\b/i.test(sp.sci||'')||/\b(island|seaside|catalina)\b/i.test(sp.common||'')); }
 function isCoastalSp(sp){ return !!sp&&(sp.coastal===true||(sp.coastal==null&&builtinCoastal(sp))); }
-function coastalDecide(sp){ if(COASTAL_ONLY.includes(coastalBinomial(sp))||/blancheae/i.test(sp.sci||'')||/^island\b/i.test(sp.common||'')) return {v:true,why:'built-in list of coastal and island species'}; const c=coastalCommunitiesOf(sp); return c?coastalFromCommunities(c):null; }
+function coastalDecide(sp){ if(nameCoastal(sp)) return {v:true,why:'the name says coast'}; if(COASTAL_ONLY.includes(coastalBinomial(sp))||/blancheae/i.test(sp.sci||'')||/^island\b/i.test(sp.common||'')) return {v:true,why:'built-in list of coastal and island species'}; const c=coastalCommunitiesOf(sp); return c?coastalFromCommunities(c):null; }
 let _coastalCache={};
 async function sgFillCoastal(){ if(_sgUpd&&_sgUpd.running){ _sgUpd.cancel=true; sgSay('Stopping after the current plant…'); sgpStopping(); return; } if(!_speciesGridDraft||!canWebLookup()) return;
-  const todo=_speciesGridDraft.filter(sp=>sp.coastal==null); if(!todo.length){ await UI.alert('Every species already has a Coastal only value.','Coastal only'); return; }
+  const todo=_speciesGridDraft.filter(sp=>sp.coastal==null), flip=_speciesGridDraft.filter(sp=>sp.coastal===false&&nameCoastal(sp)); if(!todo.length&&!flip.length){ await UI.alert('Every species already has a Coastal only value.','Coastal only'); return; }
   const plan=new Map(), found=new Map(), need=[]; todo.forEach(sp=>{ if(!sp.communities&&_coastalCache[sp.id]){ found.set(sp.id,_coastalCache[sp.id]); sp=Object.assign({},sp,{communities:_coastalCache[sp.id]}); } const r=coastalDecide(sp); if(r) plan.set(sp.id,r); else need.push(sp); });
   const lookable=need.filter(sp=>webSciOf(sp)); let choice='skip';
   if(lookable.length){ choice=await UI.open('Fill coastal only',`<p class="small">${plan.size} of ${todo.length} blank species are already decided from the built-in list or from plant communities saved with them. ${lookable.length} more have no communities saved. Looking them up on Calscape takes about a second each.</p>`,[{label:'Cancel',value:false},{label:'Skip the lookup',value:'skip'},{label:'Look up '+lookable.length,primary:true,value:'look'}]); if(!choice) return; }
@@ -1990,18 +2012,20 @@ async function sgFillCoastal(){ if(_sgUpd&&_sgUpd.running){ _sgUpd.cancel=true; 
         catch(e){ fail++; if(++streak>=3){ run.cancel=true; sgSay('Stopped after 3 failures in a row: '+((e&&e.message)||e)); } } }
     }finally{ run.running=false; if(btn) btn.textContent='Fill coastal only'; sgpClose(); } }
   const yes=[], no=[], blank=[]; todo.forEach(sp=>{ const r=plan.get(sp.id); if(r&&r.v===true) yes.push({sp,r}); else if(r&&r.v===false) no.push({sp,r}); else blank.push({sp,r}); });
-  if(!yes.length&&!no.length){ await UI.alert('Nothing could be decided with confidence. '+blank.length+' species stay blank.','Coastal only'); return; }
-  const body=`<p class="small">Fills ${yes.length+no.length} blank cell${yes.length+no.length===1?'':'s'}. Existing values are not changed, and nothing is kept until you Save the sheet.</p>`
+  if(!yes.length&&!no.length&&!flip.length){ await UI.alert('Nothing could be decided with confidence. '+blank.length+' species stay blank.','Coastal only'); return; }
+  const flipHtml=flip.length?'<p class="small"><b>Marked No, but the name says coast ('+flip.length+')</b>. Untick any you want to keep as No.</p>'+flip.map((sp,k)=>'<label class="small" style="display:block;margin:3px 0"><input type="checkbox" checked data-cf="'+k+'"> '+esc(sp.common)+' <span class="mute">'+esc(sp.sci||'')+'</span></label>').join(''):'';
+  const body=flipHtml+`<p class="small">Fills ${yes.length+no.length} blank cell${yes.length+no.length===1?'':'s'}. Existing values are not changed, and nothing is kept until you Save the sheet.</p>`
     +`<p class="small"><b>Coastal only: Yes (${yes.length})</b><br>${yes.length?yes.map(x=>esc(x.sp.common)+' <span class="mute">('+esc(x.r.why)+')</span>').join('<br>'):'none'}</p>`
     +`<p class="small"><b>No (${no.length})</b><br>${no.map(x=>esc(x.sp.common)).join(', ')||'none'}</p>`
     +(blank.length?`<p class="small"><b>Left blank (${blank.length})</b><br>${blank.map(x=>esc(x.sp.common)+(x.r&&x.r.why?' <span class="mute">('+esc(x.r.why)+')</span>':(/coast|seaside|\bsea\b|bluff|beach|island|dune|ocean/i.test(x.sp.common||'')?' <span class="mute">(name suggests coastal)</span>':''))).join('<br>')}<br><span class="mute">Mixed or missing communities. Decide these by hand in the Coastal only column.</span></p>`:'');
-  const ok=await UI.open('Fill coastal only',body,[{label:'Cancel',value:false},{label:'Fill '+(yes.length+no.length),primary:true,value:true}]); if(!ok) return;
+  const ok=await UI.open('Fill coastal only',body,[{label:'Cancel',value:false},{label:'Fill '+(yes.length+no.length+flip.length),primary:true,value:true}]); if(!ok) return;
+  { const fb=[...document.querySelectorAll('input[data-cf]')]; flip.forEach((sp,k)=>{ const bx=fb.find(b=>+b.dataset.cf===k); if(bx&&!bx.checked) return; const i=_speciesGridDraft.findIndex(y=>y.id===sp.id); if(i<0) return; _speciesGridDraft[i].coastal=true; (_sgChanged[sp.id]=_sgChanged[sp.id]||new Set()).add('coastal'); }); }
   [...yes,...no].forEach(x=>{ const i=_speciesGridDraft.findIndex(y=>y.id===x.sp.id); if(i<0) return; _speciesGridDraft[i].coastal=x.r.v; if(found.has(x.sp.id)) _speciesGridDraft[i].communities=found.get(x.sp.id); (_sgChanged[x.sp.id]=_sgChanged[x.sp.id]||new Set()).add('coastal'); });
   paintSpeciesGrid(); sgSay('Filled coastal only for '+(yes.length+no.length)+' species ('+yes.length+' Yes), left '+blank.length+' blank. Save to keep it.'); }
-/* Sightings near the ranch. A tree, shrub or vine with no research-grade iNaturalist sighting within 25 km is not a plant of this area (red alder and Blue Blossom are
-   coastal here; the nearest sightings are 30 km away). Counts come straight from api.inaturalist.org in the browser. A species iNaturalist files under another current name is
+/* Sightings near the ranch. A tree, shrub or vine with no research-grade iNaturalist sighting within 40 km is not a plant of this area (red alder and Blue Blossom are
+   coastal here; the nearest sightings are 30 km away, so at 40 km only the Coastal only check keeps them out). Counts come straight from api.inaturalist.org in the browser. A species iNaturalist files under another current name is
    looked up under that name. Willows, roses and blackberries are hard to identify to species, so a 0 for them is only a warning. */
-const SEEN_KM=25, SEEN_HARD=/^(salix|rosa|rubus)\b/i;
+const SEEN_KM=40, SEEN_HARD=/^(salix|rosa|rubus)\b/i;
 function seenWoody(sp){ return !!sp&&(sp.story==='over'||sp.story==='mid'||sp.story==='vine'); }
 /* Pierce's disease hosts. A species is a host when its column says Yes, or when the column is blank and it is on this built-in list (CDFA research: blue elderberry,
    California blackberry, California grape, mule fat and coyote brush, willows, mugwort, white alder). An explicit No wins. */
@@ -2041,7 +2065,7 @@ async function sgFillSeen(){ if(_sgUpd&&_sgUpd.running){ _sgUpd.cancel=true; sgS
     +'<p class="small"><b>1 or 2 ('+low.length+')</b><br>'+(low.length?low.map(x=>nm(x)+' '+x.n).join(', '):'none')+'</p>';
   const ok=await UI.open('Sightings near the ranch',body,[{label:'Cancel',value:false},{label:'Fill '+rows.length,primary:true,value:true}]); if(!ok||!_speciesGridDraft) return;
   const today=new Date().toISOString().slice(0,10);
-  rows.forEach(x=>{ const i=_speciesGridDraft.findIndex(y=>y.id===x.sp.id); if(i<0) return; _speciesGridDraft[i].seen25=x.n; _speciesGridDraft[i].seenAt=today; (_sgChanged[x.sp.id]=_sgChanged[x.sp.id]||new Set()).add('seen25'); });
+  rows.forEach(x=>{ const i=_speciesGridDraft.findIndex(y=>y.id===x.sp.id); if(i<0) return; _speciesGridDraft[i].seen25=x.n; _speciesGridDraft[i].seenAt=today; _speciesGridDraft[i].seenKm=SEEN_KM; (_sgChanged[x.sp.id]=_sgChanged[x.sp.id]||new Set()).add('seen25'); });
   paintSpeciesGrid(); sgSay('Filled sightings for '+rows.length+' species ('+zero.length+' with none). Save to keep it.'); }
 let _sgChanged={}, _sgUpd=null;
 function sgSay(t){ const el=document.getElementById('sgStatus'); if(el) el.textContent=t||''; }
@@ -2228,6 +2252,7 @@ function downloadSpeciesJSON(){
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   setTimeout(()=>URL.revokeObjectURL(a.href),2000); }
 function openSpeciesGrid(){
+  seenStaleClear(S.species);
   _speciesGridDraft=JSON.parse(JSON.stringify(S.species));
   _sgFilter=''; const _ss=document.getElementById('sgSearch'); if(_ss) _ss.value='';
   _sgChanged={}; sgSay(''); const _ua=document.getElementById('sgUpdAll'); if(_ua) _ua.style.display=canEditSpecies()?'':'none';
@@ -2276,7 +2301,7 @@ function lockViewerUI(){ if(_vmBusy) return; _vmBusy=true; try{ const v=isViewer
     el.disabled=true; el.setAttribute('data-vl','1'); if(!/view-only/.test(el.title||'')) el.title=(el.title?el.title+' ':'')+'(view-only access)'; }); }
   finally{ _vmBusy=false; } }
 function applyViewerMode(){ lockViewerUI(); const sg=document.getElementById('speciesGrid'); if(sg&&sg.classList.contains('show')) viewerSgBar(); }
-async function sgFillMenu(){ if(!_speciesGridDraft) return; const c=await UI.open('Fill blanks','<p class="small">Pick a one-time fill. Each one only fills blank cells, shows you the plan first, and keeps nothing until you press Save.</p><p class="small"><b>Native status</b>: Native, Non-Native or Native-Nursery Cultivar, from a built-in list, then Calflora and Calscape.<br><b>Coastal only</b>: Yes or No, from a built-in list and each plant\'s Calscape plant communities.<br><b>Pierce\'s disease hosts</b>: marks species on the built-in host list Yes.<br><b>Recheck native status</b>: compares native status you already have with the built-in rules (hybrids, cultivars) and lets you pick which to change.<br><b>Sightings near the ranch</b>: how many research-grade iNaturalist sightings each species has within 25 km; Auto-fill skips trees and shrubs with none.<br><b>Everything else</b>: size, bloom months, flower color, sun, water, cold tolerance, deer, leaf habit and native status, from Calscape and Calflora.</p>',[{label:'Cancel',value:false},{label:'Native status',value:'native'},{label:'Coastal only',value:'coastal'},{label:'Pierce\'s disease hosts',value:'pierce'},{label:'Recheck native status',value:'recheck'},{label:'Sightings near the ranch',value:'seen'},{label:'Everything else',value:'web'}]); if(c==='native') sgFillNative(); else if(c==='coastal') sgFillCoastal(); else if(c==='seen') sgFillSeen(); else if(c==='recheck') sgRecheckNative(); else if(c==='pierce') sgFillPierce(); else if(c==='web') sgWebFill(); }
+async function sgFillMenu(){ if(!_speciesGridDraft) return; const c=await UI.open('Fill blanks','<p class="small">Pick a one-time fill. Each one only fills blank cells, shows you the plan first, and keeps nothing until you press Save.</p><p class="small"><b>Native status</b>: Native, Non-Native or Native-Nursery Cultivar, from a built-in list, then Calflora and Calscape.<br><b>Coastal only</b>: Yes or No, from a built-in list and each plant\'s Calscape plant communities.<br><b>Pierce\'s disease hosts</b>: marks species on the built-in host list Yes.<br><b>Recheck native status</b>: compares native status you already have with the built-in rules (hybrids, cultivars) and lets you pick which to change.<br><b>Sightings near the ranch</b>: how many research-grade iNaturalist sightings each species has within 40 km; Auto-fill skips trees and shrubs with none.<br><b>Everything else</b>: size, bloom months, flower color, sun, water, cold tolerance, deer, leaf habit and native status, from Calscape and Calflora.</p>',[{label:'Cancel',value:false},{label:'Native status',value:'native'},{label:'Coastal only',value:'coastal'},{label:'Pierce\'s disease hosts',value:'pierce'},{label:'Recheck native status',value:'recheck'},{label:'Sightings near the ranch',value:'seen'},{label:'Everything else',value:'web'}]); if(c==='native') sgFillNative(); else if(c==='coastal') sgFillCoastal(); else if(c==='seen') sgFillSeen(); else if(c==='recheck') sgRecheckNative(); else if(c==='pierce') sgFillPierce(); else if(c==='web') sgWebFill(); }
 function viewerSgBar(){ const v=isViewer(); { const fb=document.getElementById('sgFill'); if(fb) fb.style.display=(!v&&canWebLookup())?'':'none'; } const h=document.querySelector('#sgBar h2'); if(h) h.textContent=v?'Species library':'Edit species library'; const bs=document.querySelectorAll('#sgBar > button'); bs.forEach(b=>{ if(/saveSpeciesGrid/.test(b.getAttribute('onclick')||'')) b.style.display=v?'none':''; if(/cancelSpeciesGrid/.test(b.getAttribute('onclick')||'')){ b.textContent=v?'Close':'Cancel'; b.classList.toggle('danger',!v); } }); }
 { let _vmT=null; const kick=()=>{ if(!isViewer()) return; clearTimeout(_vmT); _vmT=setTimeout(lockViewerUI,30); }; document.addEventListener('DOMContentLoaded',()=>{ new MutationObserver(kick).observe(document.body,{childList:true,subtree:true}); }); }
 function paintSpeciesAdmin(){ renderSpeciesAdmin(); }
@@ -2646,7 +2671,7 @@ function mergeSpeciesFromServer(srv,ver){
     if(mine.has(sp.id)){ if(base.has(sp.id)&&JSON.stringify(sp)!==base.get(sp.id)) both++; out.push(local.get(sp.id)); }
     else{ if(base.get(sp.id)!==JSON.stringify(sp)) theirs++; out.push(sp); } });
   mine.forEach(id=>{ if(!seen.has(id)&&local.has(id)) out.push(local.get(id)); });
-  S.species=out; _spVer=ver; return {theirs,both}; }
+  seenStaleClear(out); S.species=out; _spVer=ver; return {theirs,both}; }
 async function pushSharedSpeciesNow(){ if(!cloudConfigured()) return;
   let merged=null;
   for(let attempt=0;attempt<4;attempt++){
@@ -4047,7 +4072,7 @@ function ranchUseMap(excludeId){ const m={}; R().hedgerows.forEach(hh=>{ if(hh.i
 function stockLeft(sp,use){ if(haveState()[sp.id]) return Infinity; const all=[].concat(spAllContainers(sp,'cfn')||[],wsContainers(sp),utContainers(sp)); const mx=Math.max(0,...all.map(c=>+c.stock||0)); return mx-((use||{})[sp.id]||0); }
 /* Species marked coastal only are skipped by Auto-fill in every hedgerow, unless the hedgerow allows them (Shortlist) or requires that species. */
 function coastalSkipped(h,sp){ return !!(h&&sp&&isCoastalSp(sp)&&!h.allowCoastal&&!reqIds(h).includes(sp.id)); }
-/* Auto-fill also skips a hybrid or Non-Native species (unless the ranch allows them) and a tree, shrub or vine with no sightings within 25 km (unless the ranch turns that off).
+/* Auto-fill also skips a hybrid or Non-Native species (unless the ranch allows them) and a tree, shrub or vine with no sightings within 40 km (unless the ranch turns that off).
    Required species and ones you already have are never skipped. Returns the reason, or ''. */
 function gateSkipped(h,sp){ if(!h||!sp||reqIds(h).includes(sp.id)||haveState()[sp.id]) return '';
   if(!R().allowNonNative&&(sp.origin==='Non-Native'||hybridWhy(sp))) return 'not a native plant (Non-Native or a garden hybrid)';
@@ -4058,7 +4083,7 @@ function setRanchFlag(k,v){ commit(k==='skipUnseen'?(v?'Skip unseen species in A
 function fillBlocked(h){ h=h||curHedge(); const s=new Set(h?planExcluded(h):[]); if(h) S.species.forEach(sp=>{ if(coastalSkipped(h,sp)||gateSkipped(h,sp)) s.add(sp.id); }); if(R().inStockOnly&&h){ const req=new Set(reqIds(h)), use=ranchUseMap(h.id); S.species.forEach(sp=>{ if(!req.has(sp.id)&&(!stockNow(sp)||stockLeft(sp,use)<=0)) s.add(sp.id); }); } return s; }
 function setInStockOnly(on){ commit(on?'Auto-fill only in-stock species':'Auto-fill any species',()=>{ R().inStockOnly=!!on; }); renderPanels(); }
 function stockToggleHtml(){ const w=wsData(); const cnt=S.species.filter(stockNow).length; return `<label class="small" style="display:block;margin:6px 0" title="Auto-fill skips any species with no stock at Cal Flora, Watershed or Urban Tree Farm right now (species you already have, and required ones, are always allowed). Stock is as of the last prices and Watershed list you loaded."><input type="checkbox" ${R().inStockOnly?'checked':''} onchange="setInStockOnly(this.checked)"> Auto-fill only species in stock now <span class="mute">(${cnt} of ${S.species.length}; Watershed list ${esc(String(w.asOf||'not loaded'))})</span></label>`
-  +`<label class="small" style="display:block;margin:6px 0" title="Auto-fill skips a tree, shrub or vine that has no research-grade iNaturalist sighting within 25 km of the ranch (the Seen column of the species sheet, filled with Fill blanks). Required species and ones you have are always allowed."><input type="checkbox" ${R().skipUnseen!==false?'checked':''} onchange="setRanchFlag('skipUnseen',this.checked)"> Skip trees and shrubs never seen within 25 km <span class="mute">(${S.species.filter(seenNone).length} flagged)</span></label>`
+  +`<label class="small" style="display:block;margin:6px 0" title="Auto-fill skips a tree, shrub or vine that has no research-grade iNaturalist sighting within 40 km of the ranch (the Seen column of the species sheet, filled with Fill blanks). Required species and ones you have are always allowed."><input type="checkbox" ${R().skipUnseen!==false?'checked':''} onchange="setRanchFlag('skipUnseen',this.checked)"> Skip trees and shrubs never seen within 40 km <span class="mute">(${S.species.filter(seenNone).length} flagged)</span></label>`
   +`<label class="small" style="display:block;margin:6px 0" title="On by default. Blue elderberry, California blackberry, coyote brush, mule fat, willows, mugwort and white alder host the Pierce's disease bacterium, and the blue-green sharpshooter that carries it lives on them. Auto-fill skips them in this hedgerow (required species and ones you own are still used). Untick for a hedgerow far from grapevines. Set per hedgerow."><input type="checkbox" ${(curHedge()||{}).nearVines!==false?'checked':''} onchange="setNearVines(this.checked)"> Grapevines nearby: skip Pierce's disease hosts <span class="mute">(${S.species.filter(isPierceHost).length} species)</span></label>`
   +`<label class="small" style="display:block;margin:6px 0" title="Off by default: Auto-fill skips species marked Non-Native and known garden hybrids such as Moonshine yarrow."><input type="checkbox" ${R().allowNonNative?'checked':''} onchange="setRanchFlag('allowNonNative',this.checked)"> Allow non-native and hybrid species</label>`; }
 function planExcluded(h){ h=h||curHedge(); if(!h) return []; h.excluded=h.excluded||[]; return h.excluded; }
@@ -4275,6 +4300,8 @@ function diversityHtml(h,plain){ const d=diversityCheck(h); if(plain) return '<u
 /* Same species, different entry: "Juncus patens" and "Juncus patens 'Elk Blue'" are one group. The base scientific name is the group key (quoted cultivar names and "cv." are dropped). Auto-fill picks one member per group per hedgerow; the near-duplicates stay in the library as stock alternatives. */
 function baseSci(sp){ const t=String((sp&&sp.sci)||'').replace(/[\u2018\u2019\u201C\u201D'"][^\u2018\u2019\u201C\u201D'"]*[\u2018\u2019\u201C\u201D'"]/g,' ').replace(/\bcv\.?\s+\S+/gi,' ').replace(/\s+/g,' ').trim().toLowerCase(); return t; }
 function groupKey(sp){ if(!sp) return ''; const b=baseSci(sp); return b&&b.split(' ').length>=2?b:sp.id; }
+/* Several entries can share a common name (Woolly Sunflower, in four selections); the short list then shows each one's scientific name, which is what tells them apart. */
+function spTag(sp){ if(!sp||!sp.sci) return ''; const k=String(sp.common||'').trim().toLowerCase(); if(!(S.species.some(y=>y.id!==sp.id&&(String(y.common||'').trim().toLowerCase()===k||groupKey(y)===groupKey(sp))))) return ''; return `<span class="small mute" style="display:block;font-style:italic;font-weight:400">${esc(sp.sci)}</span>`; }
 function groupMates(sp){ const k=groupKey(sp); return S.species.filter(x=>x.id!==sp.id&&groupKey(x)===k); }
 /* After a fill: where a hedgerow ended up with two members of one group, keep one. Preference: required, then the one with more plants, then in stock, then the higher goal score. The loser's plants take the winner's id in place, so positions and counts stay. Returns the notes for the log. */
 function dedupeGroups(h){ const notes=[]; const cnt={}; h.rows.forEach(r=>r.plants.forEach(p=>{ cnt[p.sp]=(cnt[p.sp]||0)+1; })); const groups={}; Object.keys(cnt).forEach(id=>{ const sp=SP(id); if(!sp) return; (groups[groupKey(sp)]=groups[groupKey(sp)]||[]).push(sp); });
@@ -4659,7 +4686,7 @@ function stageDone(t){ const r=R(); switch(t){
   case 'rows': return r.hedgerows.length>0;
   case 'paint': return r.hedgerows.some(h=>h.rows.some(rr=>rr.plants.length));
   case 'build': return r.hedgerows.some(h=>h.rows.some(rr=>rr.plants.length));
-  case 'shop': return !!(R().shop&&Object.keys(R().shop).length);
+  case 'shop': { try{ const sp=ranchLines(), ot=otherCostLines(); if(!sp.length&&!ot.length) return false; return sp.every(l=>l.have||l.status!=='needed')&&ot.every(l=>l.have||l.ordered); }catch(e){ return false; } }
   case 'report': return false; default: return false; } }
 function renderStageRail(){ document.querySelectorAll('#tabs button').forEach(b=>{ const t=b.dataset.tab; b.classList.toggle('done',stageDone(t)&&t!==currentTab()); }); }
 function renderStageHint(t){ const map={
@@ -4721,7 +4748,7 @@ function openSettingsDialog(){
            switch is treated as happening first, name/location edits second. */
         if(_dlgPendingCode!==null&&_dlgPendingCode!==accessCode()){
           setAccessCode(_dlgPendingCode);
-          if(_dlgPendingCode){ const data=await cloudPull(); await cloudWhoAmI(); const [,sharedSpecies]=await Promise.all([loadMyViews(),loadSharedSpecies()]); if(data){ S=data; normalizeState(); } if(sharedSpecies) S.species=sharedSpecies; markSpeciesSynced(); }
+          if(_dlgPendingCode){ const data=await cloudPull(); await cloudWhoAmI(); const [,sharedSpecies]=await Promise.all([loadMyViews(),loadSharedSpecies()]); if(data){ S=data; normalizeState(); } if(sharedSpecies){ seenStaleClear(sharedSpecies); S.species=sharedSpecies; } markSpeciesSynced(); }
           else { cloudStatus={state:'unconfigured',msg:'',at:null}; cloudIdentity={role:null,name:null}; }
         }
         if(_dlgPendingName!==null&&_dlgPendingName!==R().name) commit('Rename ranch',()=>{ R().name=_dlgPendingName; });
@@ -4937,24 +4964,25 @@ function renderGoals(){ const h=curHedge(); const r=R(); let html;
     html+=`<p class="small">${nb.length} species are marked as not native to the North Bay${out?` (${out} already excluded)`:''}. <button class="small" onclick="setNorthBayExclusion(true)">Exclude them</button> <button class="small" onclick="setNorthBayExclusion(false)">Include them again</button><br><span class="mute">Species with no North Bay information are left as they are.</span></p>`; } }
   if(h){ const co=S.species.filter(isCoastalSp); if(co.length){
     html+=`<p class="small">${co.length} species are marked coastal only. ${h.allowCoastal?'Auto-fill may use them in this hedgerow.':'Auto-fill skips them, unless a species is required.'} <button class="small" onclick="setCoastalExclusion(${h.allowCoastal?'true':'false'})">${h.allowCoastal?'Skip them again':'Allow them in this hedgerow'}</button></p>`; } }
-  html+=`<div class="row" style="align-items:center;margin:6px 0"><input id="slSearch" type="search" class="grow" placeholder="Filter species: name, bloom month, moisture, 'excluded'…" autocomplete="off" spellcheck="false" value="${esc(_slFilter)}" oninput="setSlFilter(this.value)" style="font-size:13px;padding:5px 10px;border:1px solid var(--line);border-radius:8px"><span class="small mute" id="slCount"></span></div><div id="slList"></div>`;
+  html+=`<div class="row" style="align-items:center;margin:6px 0"><input id="slSearch" type="search" class="grow" placeholder="Filter species: name, bloom month, moisture, 'excluded'…" autocomplete="off" spellcheck="false" value="${esc(_slFilter)}" oninput="setSlFilter(this.value)" style="font-size:13px;padding:5px 10px;border:1px solid var(--line);border-radius:8px"><label class="small" style="white-space:nowrap" title="Show only species a nursery has in stock, or that you already have."><input type="checkbox" ${_slStock?'checked':''} onchange="setSlStock(this.checked)"> In stock only</label><span class="small mute" id="slCount"></span></div><div id="slList"></div>`;
   setHtml('tab-goals',html); paintShortlist(); }
-let _slFilter='';
+let _slFilter='', _slStock=false;
+function setSlStock(v){ _slStock=!!v; paintShortlist(); }
 /* In Paint mode a click on a species selects it for painting (the details stay behind the i button); otherwise a click opens the details. */
 function slRowClick(id){ if(mode==='paint'){ S.sel.species=id; modeBanner(); paintShortlist(); } else openSpeciesInfo(id); }
 function setSlFilter(v){ _slFilter=v||''; paintShortlist(); }
 /* Repaints only the species rows, so typing in the filter box keeps focus. Every term must match somewhere in the species' name, scientific name, bloom months, moisture, story, tolerance, or the word "excluded"/"checked". */
 function paintShortlist(){ const box=document.getElementById('slList'); if(!box) return; const ex=new Set(planExcluded()); const terms=_slFilter.toLowerCase().split(/\s+/).filter(Boolean); const all=shortlist();
   const hay=x=>[x.sp.common,x.sp.sci,bloomStr(x.sp),x.sp.moisture,x.sp.story,x.sp.tol,x.sp.sun,ex.has(x.sp.id)?'excluded unticked':'checked eligible',(x.sp.bloom||[]).map(m=>MON_FULL[m-1]).join(' ')].join(' ').toLowerCase();
-  const sl=terms.length?all.filter(x=>{ const t=hay(x); return terms.every(w=>t.includes(w)); }):all;
+  const sl0=terms.length?all.filter(x=>{ const t=hay(x); return terms.every(w=>t.includes(w)); }):all, sl=_slStock?sl0.filter(x=>stockNow(x.sp)):sl0;
   box.innerHTML=sl.length?sl.map(x=>{ const excluded=ex.has(x.sp.id);
     const on=mode==='paint'&&S.sel.species===x.sp.id; const stillN=(excluded&&curHedge())?curHedge().rows.reduce((a,r)=>a+r.plants.filter(p=>p.sp===x.sp.id).length,0):0;
     return `<div class="sp${on?' on':''}${excluded?' excluded':''}" onclick="slRowClick('${x.sp.id}')">
       <input type="checkbox" onclick="event.stopPropagation();toggleExcluded('${x.sp.id}')" ${excluded?'':'checked'} title="${excluded?'Excluded from auto-fill':'Eligible for auto-fill'}">
       <span class="swatch" style="background:${x.sp.color}"></span>
-      <span class="n">${esc(x.sp.common)}<i>${esc(bloomStr(x.sp))} · ${x.sp.moisture}</i>${(()=>{ const m=groupMates(x.sp); return m.length?`<br><span class="small mute" title="Same species under another entry. Auto-fill uses only one of them per hedgerow.">also: ${m.map(y=>esc(y.common)).join(', ')}</span>`:''; })()}${(!stillN&&curHedge()&&coastalSkipped(curHedge(),x.sp)&&(()=>{ const n=curHedge().rows.reduce((a,r)=>a+r.plants.filter(p=>p.sp===x.sp.id).length,0); return n?(x._cn=n):0; })())?`<br><span class="small" style="color:#B04A2F">coastal or island species, ${x._cn} planted</span> <button class="small" onclick="event.stopPropagation();removeSpeciesPlants('${x.sp.id}')">Remove them</button>`:''}${stillN?`<br><span class="small" style="color:#B04A2F">excluded, but ${stillN} still planted</span> <button class="small" onclick="event.stopPropagation();removeSpeciesPlants('${x.sp.id}')">Remove them</button>`:''}</span><button class="small" title="Species details" onclick="event.stopPropagation();openSpeciesInfo('${x.sp.id}')" style="padding:0 6px">i</button>
+      <span class="n">${esc(x.sp.common)}${spTag(x.sp)}${stockNow(x.sp)?' <span class="small" style="color:var(--ok);font-weight:400" title="A nursery lists stock, or you already have it.">in stock</span>':''}<i>${esc(bloomStr(x.sp))} · ${x.sp.moisture}</i>${(()=>{ const m=groupMates(x.sp); return m.length?`<br><span class="small mute" title="Same species under another entry. Auto-fill uses only one of them per hedgerow.">also: ${m.map(y=>esc(y.common)+(y.sci&&y.sci!==x.sp.sci?' ('+esc(y.sci)+')':'')).join(', ')}</span>`:''; })()}${(!stillN&&curHedge()&&coastalSkipped(curHedge(),x.sp)&&(()=>{ const n=curHedge().rows.reduce((a,r)=>a+r.plants.filter(p=>p.sp===x.sp.id).length,0); return n?(x._cn=n):0; })())?`<br><span class="small" style="color:#B04A2F">coastal or island species, ${x._cn} planted</span> <button class="small" onclick="event.stopPropagation();removeSpeciesPlants('${x.sp.id}')">Remove them</button>`:''}${stillN?`<br><span class="small" style="color:#B04A2F">excluded, but ${stillN} still planted</span> <button class="small" onclick="event.stopPropagation();removeSpeciesPlants('${x.sp.id}')">Remove them</button>`:''}</span><button class="small" title="Species details" onclick="event.stopPropagation();openSpeciesInfo('${x.sp.id}')" style="padding:0 6px">i</button>
       <span class="fit ${x.total>=0.7?'ok':x.total<0.45?'alert':''}" title="${esc(fitTip(x))}">${x.total!=null?Math.round(x.total*100)+'%':'—'}</span></div>`; }).join(''):`<p class="small mute">No species match “${esc(_slFilter)}”.</p>`;
-  const c=document.getElementById('slCount'); if(c) c.textContent=(terms.length?sl.length+' of ':'')+all.length+' species'; }
+  const c=document.getElementById('slCount'); if(c) c.textContent=((terms.length||_slStock)?sl.length+' of ':'')+all.length+' species'; }
 /* Adds every species marked not native to the North Bay to this hedgerow's exclusion list (or takes them off
    again). It uses the same list as the checkboxes, so each one shows as unticked, auto-fill and the swap dialog
    already honour it, and it undoes and copies with the rest of the hedgerow's criteria. */
@@ -5018,6 +5046,8 @@ function costBomOf(d){ const bom=Object.assign({},d.bom||{}); if(Object.keys(bom
 function irrigUndesigned(){ const ds=irrigDesigns(); return R().hedgerows.filter(h=>h.rows.some(r=>(r.plants||[]).length)&&!ds.some(d=>d.hedge===h.id)).map(h=>h.name||'Hedgerow'); }
 /* Field supplies the planting rules call for: a spaghetti lead (18 in, plus 25% spare), barb and stake for every emitter beyond the first on a plant, a tree tube and a 4 ft stake per woody plant, granular mycorrhizal inoculant (2 lb covers about 130 woody plants), a surveyor flag per plant, and a tall stake per stake-marked plant (milkweeds). Prices are the owner's, entered on the sheet. */
 const FIELD_UNITS={'Spaghetti tubing, 1/4 in':'ft','Barbed fitting for 1/4 in tubing':'each','Emitter ground stake':'each','Tree tube, 18 in tall':'each','Tree tube stake, 4 ft':'each','Mycorrhizal inoculant, granular':'lb','Surveyor flags':'each','Tall marker stake, 4 to 5 ft (milkweeds)':'each'};
+/* Trees, shrubs and vines planted across the hedgerows: every one gets inoculant in its hole. */
+function woodyPlantCount(){ let n=0; R().hedgerows.forEach(h=>h.rows.forEach(r=>(r.plants||[]).forEach(p=>{ const sp=SP(p.sp); if(sp&&isWoody(sp)) n++; }))); return n; }
 function fieldSupplyBom(hs){ const b={}; let woody=0,n=0,stk=0,leads=0,maxN=0; (hs||R().hedgerows).forEach(h=>{ const em={}, n0=n; h.rows.forEach(r=>(r.plants||[]).forEach(p=>{ const sp=SP(p.sp); if(!sp) return; n++; if(isWoody(sp)) woody++; if(sp.stake) stk++; const e=em[sp.id]||(em[sp.id]=emitterSpec(sp,h)); if(e.n>1) leads+=e.n; })); maxN=Math.max(maxN,n-n0); }); /* flags are picked up and reused, and hedgerows go in one at a time, so buy for the biggest one */
   if(leads){ b['Spaghetti tubing, 1/4 in']=Math.ceil(leads*1.5*1.25); b['Barbed fitting for 1/4 in tubing']=leads; b['Emitter ground stake']=leads; }
   if(woody){ b['Tree tube, 18 in tall']=woody; b['Tree tube stake, 4 ft']=woody; b['Mycorrhizal inoculant, granular']=Math.max(1,Math.ceil(woody/65)); }
@@ -5041,6 +5071,7 @@ function otherCostLines(){ const C=costState(), out=[];
    R().water.nodes.filter(n=>n.kind==='tank').slice().sort(byNameNat).forEach(n=>{ const st=C.prices['tank:'+n.id]||{};
     out.push({key:'tank:'+n.id,group:'Tanks',name:'Tank: '+(n.name||'Tank')+(+n.tankGal>0?' ('+n.tankGal+' gal)':''),qty:1,unit:'each',p:st.p!=null&&st.p!==''?+st.p:null,est:false,have:!!st.have,url:st.url||'',fixedQty:true}); });
   C.custom.forEach(c=>out.push({key:'c:'+c.id,group:'Other items',id:c.id,name:c.name||'',qty:+c.qty||0,unit:c.unit||'each',p:c.p!=null&&c.p!==''?+c.p:null,est:false,have:!!c.have,url:c.url||'',hedge:c.hedge||'',fixedQty:false}));
+  out.forEach(l=>{ if(l.key==='bom:Mycorrhizal inoculant, granular') l.note='for '+woodyPlantCount()+' plants (trees, shrubs and vines)'; });
   out.forEach(l=>{ if(l.key.startsWith('c:')){ const c=C.custom.find(x=>x.id===l.key.slice(2)); l.ordered=!!(c&&c.ordered); } else l.ordered=!!(C.prices[l.key]&&C.prices[l.key].ordered); });
   return out; }
 function otherLineCost(l){ return l.have||l.p==null?0:l.qty*l.p; }
@@ -5078,7 +5109,7 @@ function cgRender(){ const L=_cgRows=otherCostLines(), t=document.getElementById
   let h=`<tr><th>Item</th><th title="Tick if you already have it. It stays on the list but costs nothing.">Have</th><th title="Tick once you have placed the order. It stays on the list and still counts toward the cost.">Ordered</th><th class="num">Qty</th><th>Unit</th><th class="num">Price each, $</th><th class="num">Cost</th><th title="The hedgerow whose irrigation this item belongs to. The project report lists it under that hedgerow. Items left blank appear under the first hedgerow.">Hedgerow</th><th class="cgLinkCol" title="Where to buy it. Paste a web address; the arrow opens it in a new tab.">Link</th><th></th></tr>`, g=null;
   if(!L.length) h+=`<tr><td colspan="10" class="small mute" style="padding:12px">Nothing here yet. Design the irrigation on the Water tab, or use Add item.</td></tr>`;
   L.forEach((l,i)=>{ if(l.group!==g){ g=l.group; h+=`<tr class="cgGroup"><td colspan="10">${esc(g)}</td></tr>`; }
-    const nm=l.fixedQty?`<span style="padding:0 4px">${esc(l.name)}</span>`:`<input type="text" value="${esc(l.name)}" placeholder="Item" style="min-width:220px" onchange="cgEdit(${i},'name',this.value)">`;
+    const nm=l.fixedQty?`<span style="padding:0 4px">${esc(l.name)}${l.note?` <span class="small mute">${esc(l.note)}</span>`:''}</span>`:`<input type="text" value="${esc(l.name)}" placeholder="Item" style="min-width:220px" onchange="cgEdit(${i},'name',this.value)">`;
     const q=l.fixedQty?`<span style="padding:0 4px">${l.qty}</span>`:`<input type="number" min="0" step="any" value="${l.qty}" style="width:80px;text-align:right" onchange="cgEdit(${i},'qty',this.value)">`;
     const u=l.fixedQty?esc(l.unit):`<input type="text" value="${esc(l.unit)}" style="width:60px" onchange="cgEdit(${i},'unit',this.value)">`;
     h+=`<tr id="cgr${i}" class="${(l.have?'cgHaveRow ':'')+(l.ordered?'cgOrdRow':'')}"><td>${nm}</td><td class="cgHave"><input type="checkbox" ${l.have?'checked':''} onchange="cgHave(${i},this.checked)" title="I already have this"></td><td class="cgOrd"><input type="checkbox" ${l.ordered?'checked':''} onchange="cgOrdered(${i},this.checked)" title="I have ordered this"></td><td class="num">${q}</td><td>${u}</td>`
@@ -7336,6 +7367,7 @@ function dayRules(h){ const order=plantingOrder(h), n=order.length, woody=order.
   add('Flag every position before digging','Surveyor flags at each plant position, with the species name written on each flag. Check spacing against the layout.',n);
   add('Lay weed barrier first','Ground cloth goes down before planting. Cut an 18 to 24 in hole at each position.',n);
   if(woody) add('Mycorrhizal inoculant in every woody hole','Granular, into the root zone at planting. Applies to every tree, shrub and vine.',woody);
+  if(woody) add('Tree tube on every woody plant','Slip an 18 in tube over each tree, shrub and vine after planting and tie it to its 4 ft stake. Herbaceous plants get none.',woody);
   if(bask) add('Gopher basket on each flagged plant','Set the basket in the hole before the plant, sized to the pot. Skip species that do not need one.',bask);
   if(bar) add('Root barrier','18 in deep, set along the plant before backfilling.',bar);
   if(two) add('Two emitters on the larger plants','Short spaghetti leads, one on each side of the root ball.',two);
@@ -7350,7 +7382,7 @@ function dayKitHtml(h,print){ const order=plantingOrder(h), rules=dayRules(h);
   const nr=ids.filter(sp=>sp.plantNote||needsBasket(sp)||sp.stake||sp.barrier||emitterSpec(sp,h).n>1);
   if(nr.length){ const cnt={}; order.forEach(x=>{ cnt[x.p.sp.id]=(cnt[x.p.sp.id]||0)+1; });
     html+=`<h3>${print?'0b. ':''}Handling by species</h3>`+(print?'<table><tr><th>Plant</th><th>Count</th><th>Emitters</th><th>Needs</th><th>Note</th></tr>':'<div>')
-    +nr.map(sp=>{ const e=emitterSpec(sp,h), need=[needsBasket(sp)?'basket':'',sp.stake?'tall stake':'',sp.barrier?'root barrier':'',isWoody(sp)?'inoculant':''].filter(Boolean).join(', ');
+    +nr.map(sp=>{ const e=emitterSpec(sp,h), need=[needsBasket(sp)?'basket':'',sp.stake?'tall stake':'',sp.barrier?'root barrier':'',isWoody(sp)?'inoculant':'',isWoody(sp)?'tree tube':''].filter(Boolean).join(', ');
       return print?`<tr><td>${esc(sp.common)}</td><td>${cnt[sp.id]}</td><td>${e.n} × ${e.g} gph</td><td>${esc(need)}</td><td>${esc(sp.plantNote||'')}</td></tr>`
         :`<div class="issue"><b>${esc(sp.common)}</b> <span class="mute small">${cnt[sp.id]} plants · ${e.n} × ${e.g} gph${need?' · '+esc(need):''}</span>${sp.plantNote?`<br><span class="small">${esc(sp.plantNote)}</span>`:''}</div>`; }).join('')+(print?'</table>':'</div>'); }
   return html; }
@@ -7374,18 +7406,18 @@ const SHORT_REGIME={wean:'Off end yr 2',reduce:'Reduce yr 3',perm:'Permanent'};
 function batchSectionsHtml(h,segFt){ segFt=segFt||20; const P=plantsXY(h); if(!P.length) return ''; const L=Math.max(...P.map(x=>x.ft)), nseg=Math.max(1,Math.ceil(L/segFt-1e-9)), em={}; const emOf=sp=>em[sp.id]||(em[sp.id]=emitterSpec(sp,h));
   const byRow=h.rows.map((r,i)=>P.filter(x=>x.i===i).sort((a,b)=>a.ft-b.ft)); const gap=(i,k)=>{ const a=byRow[i]; return {back:k>0?a[k].ft-a[k-1].ft:null,fwd:k<a.length-1?a[k+1].ft-a[k].ft:null}; };
   const n1=v=>v==null?'':(Math.round(v*10)/10)+' ft';
-  let html=`<p>Work one ${segFt} ft section at a time. In each section plant Row 1, then Row 2, and so on, carrying two plants at a time. Before moving on, check that every plant in the section is in the ground, its emitters are in, and its basket is set. A basket (◆) goes in the hole first, the plant goes inside it, and the backfill goes around it. Stake every ${[...new Set(P.filter(x=>x.sp.stake).map(x=>x.sp.common))].join(' and ')||'tall-stake'} position before digging any hole in that section.</p>`;
+  let html=`<p>Work one ${segFt} ft section at a time. In each section plant Row 1, then Row 2, and so on, carrying two plants at a time. Before moving on, check that every plant in the section is in the ground, its emitters are in, and its basket is set. A basket (◆) goes in the hole first, the plant goes inside it, and the backfill goes around it. Every tree, shrub and vine (Tube column) gets a tree tube and its 4 ft stake after planting. Stake every ${[...new Set(P.filter(x=>x.sp.stake).map(x=>x.sp.common))].join(' and ')||'tall-stake'} position before digging any hole in that section.</p>`;
   for(let g=0;g<nseg;g++){ const a=g*segFt, b=a+segFt, last=g===nseg-1; const inSec=x=>x.ft>=a&&(x.ft<b||(last&&x.ft<=b+1e-9)); const tot=P.filter(inSec).length; if(!tot) continue;
     html+=`<div style="page-break-inside:avoid"><h3>Section ${g+1}: ${a} to ${b} ft <span class="mute">(${tot} plants)</span></h3>`;
     h.rows.forEach((r,i)=>{ const items=byRow[i].map((x,k)=>({x,k})).filter(o=>inSec(o.x)); if(!items.length) return;
-      html+=`<table><tr><th colspan="9">${esc(r.name||'Row '+(i+1))} · ${items.length} plants</th></tr><tr><th></th><th>Pair</th><th class="num">ft</th><th>Plant</th><th>Container</th><th>Emitters</th><th>Basket</th><th>Water</th><th>Back / forward</th></tr>`
-        +items.map((o,j)=>{ const sp=o.x.sp, e=emOf(sp), gg=gap(i,o.k); return `<tr><td>☐</td><td>${j%2===0?(j+1)+(j+1<items.length?'–'+(j+2):''):''}</td><td class="num">${Math.round(o.x.ft*10)/10}</td><td>${esc(sp.common)}${sp.stake?' <b>(stake)</b>':''}</td><td>${esc(containerLabel(chosenSize(h,sp)))}</td><td>${e.n>1?e.n+' × ':''}${e.g} gph</td><td>${needsBasket(sp)?'◆':''}</td><td>${esc(SHORT_REGIME[sp.regime||r.regime]||'')}</td><td class="small">${n1(gg.back)}${gg.back!=null&&gg.fwd!=null?' / ':''}${n1(gg.fwd)}</td></tr>`; }).join('')+`</table>`; });
+      html+=`<table><tr><th colspan="10">${esc(r.name||'Row '+(i+1))} · ${items.length} plants</th></tr><tr><th></th><th>Pair</th><th class="num">ft</th><th>Plant</th><th>Container</th><th>Emitters</th><th>Basket</th><th>Tube</th><th>Water</th><th>Back / forward</th></tr>`
+        +items.map((o,j)=>{ const sp=o.x.sp, e=emOf(sp), gg=gap(i,o.k); return `<tr><td>☐</td><td>${j%2===0?(j+1)+(j+1<items.length?'–'+(j+2):''):''}</td><td class="num">${Math.round(o.x.ft*10)/10}</td><td>${esc(sp.common)}${sp.stake?' <b>(stake)</b>':''}</td><td>${esc(containerLabel(chosenSize(h,sp)))}</td><td>${e.n>1?e.n+' × ':''}${e.g} gph</td><td>${needsBasket(sp)?'◆':''}</td><td>${isWoody(sp)?'tube':''}</td><td>${esc(SHORT_REGIME[sp.regime||r.regime]||'')}</td><td class="small">${n1(gg.back)}${gg.back!=null&&gg.fwd!=null?' / ':''}${n1(gg.fwd)}</td></tr>`; }).join('')+`</table>`; });
     html+=`<p>☐ Section ${g+1} complete</p></div>`; }
   return html; }
 function plantingTableHtml(h){ const P=plantsXY(h); if(!P.length) return ''; const em={}; const emOf=sp=>em[sp.id]||(em[sp.id]=emitterSpec(sp,h)); let html='';
   h.rows.forEach((r,i)=>{ const rp=P.filter(x=>x.i===i); if(!rp.length) return; const by={}; rp.forEach(x=>{ (by[x.sp.id]=by[x.sp.id]||{sp:x.sp,f:[]}).f.push(x.ft); }); const len=rowLenFt(h,i);
-    html+=`<h3>${esc(r.name||'Row '+(i+1))} · ${esc(REGIMES[r.regime]||'')} · ${rp.length} plants · ${rp.length>1?(len/rp.length).toFixed(1):'—'} ft average spacing</h3><table><tr><th>Plant</th><th class="num">n</th><th class="num">Spacing</th><th>Emitter</th><th>Basket</th><th>Water</th><th>Positions, ft from the start</th></tr>`
-     +Object.values(by).sort((a,b)=>b.f.length-a.f.length).map(g=>{ const e=emOf(g.sp), f=g.f.slice().sort((a,b)=>a-b); return `<tr><td>${esc(g.sp.common)}</td><td class="num">${f.length}</td><td class="num">${f.length>1?'~'+(len/f.length).toFixed(1)+' ft':''}</td><td>${e.n>1?e.n+' × ':''}${e.g} gph</td><td>${needsBasket(g.sp)?'◆ yes':''}</td><td>${esc(SHORT_REGIME[g.sp.regime||r.regime]||'')}</td><td class="small">${f.map(v=>Math.round(v)+'′').join(' · ')}</td></tr>`; }).join('')+`</table>`; });
+    html+=`<h3>${esc(r.name||'Row '+(i+1))} · ${esc(REGIMES[r.regime]||'')} · ${rp.length} plants · ${rp.length>1?(len/rp.length).toFixed(1):'—'} ft average spacing</h3><table><tr><th>Plant</th><th class="num">n</th><th class="num">Spacing</th><th>Emitter</th><th>Basket</th><th>Tube</th><th>Water</th><th>Positions, ft from the start</th></tr>`
+     +Object.values(by).sort((a,b)=>b.f.length-a.f.length).map(g=>{ const e=emOf(g.sp), f=g.f.slice().sort((a,b)=>a-b); return `<tr><td>${esc(g.sp.common)}</td><td class="num">${f.length}</td><td class="num">${f.length>1?'~'+(len/f.length).toFixed(1)+' ft':''}</td><td>${e.n>1?e.n+' × ':''}${e.g} gph</td><td>${needsBasket(g.sp)?'◆ yes':''}</td><td>${isWoody(g.sp)?'yes':''}</td><td>${esc(SHORT_REGIME[g.sp.regime||r.regime]||'')}</td><td class="small">${f.map(v=>Math.round(v)+'′').join(' · ')}</td></tr>`; }).join('')+`</table>`; });
   const ems={}, tot={}; P.forEach(x=>{ const e=emOf(x.sp); const k=e.g+' gph'; ems[k]=(ems[k]||0)+e.n; }); const tv=Object.keys(ems).sort((a,b)=>parseFloat(a)-parseFloat(b));
   html+=`<h3>Totals</h3><table><tr><th>Item</th><th class="num">Qty</th></tr><tr><td>Plants</td><td class="num">${P.length}</td></tr>`+tv.map(k=>`<tr><td>Emitters, ${k}</td><td class="num">${ems[k]}</td></tr>`).join('')+`<tr><td>Plants with a gopher basket</td><td class="num">${P.filter(x=>needsBasket(x.sp)).length}</td></tr><tr><td>Plants with two or more emitters</td><td class="num">${P.filter(x=>emOf(x.sp).n>1).length}</td></tr></table>`;
   return html; }
@@ -7472,7 +7504,7 @@ function irrigOneDiagram(h,d){ const zs=d.zones||[], ZC=['#8A5A2B','#4F7F4B','#2
   return out; }
 /* Vertical planting map: the hedgerow straightened and run top to bottom, one column per row, each plant a dot with its emitter rate in it and a label of "species, emitter rate" beside it. Labels that would collide slide down and are tied to their dot by a thin leader line. Cut into strips of segFt feet so each prints on one page. */
 function dayMapHtml(h,segFt){ segFt=segFt||dayLayoutFt; const P=plantsXY(h); if(!P.length) return ''; const em={}; const emOf=sp=>em[sp.id]||(em[sp.id]=emitterSpec(sp,h));
-  const U=16, LH=12.5, COLW=215, ML=58, MT=74, MB=26, R=8; const lum=c=>{ const m=/^#?([0-9a-f]{6})$/i.exec(c||''); if(!m) return 0; const n=parseInt(m[1],16); return .299*(n>>16)+.587*((n>>8)&255)+.114*(n&255); }; const offs0=rowOffsetsFt(h), offs=offs0.map(o=>Math.abs(o-offs0[0])); const nr=h.rows.length;
+  const U=16, LH=12.5, COLW=260, ML=58, MT=74, MB=26, R=8; const lum=c=>{ const m=/^#?([0-9a-f]{6})$/i.exec(c||''); if(!m) return 0; const n=parseInt(m[1],16); return .299*(n>>16)+.587*((n>>8)&255)+.114*(n&255); }; const offs0=rowOffsetsFt(h), offs=offs0.map(o=>Math.abs(o-offs0[0])); const nr=h.rows.length;
   const L=Math.max(...P.map(x=>x.ft)), nseg=Math.max(1,Math.ceil(L/segFt-1e-9)), W=ML+nr*COLW+10; const REGC={wean:'#EFD9CC',reduce:'#EDE6C8',perm:'#DCE6DD'};
   const byRow=h.rows.map((r,i)=>P.filter(x=>x.i===i).sort((a,b)=>a.ft-b.ft)); let out='';
   for(let g=0;g<nseg;g++){ const a=g*segFt, b=a+segFt, last=g===nseg-1, H=MT+segFt*U+MB; const Y=ft=>MT+(ft-a)*U, X=i=>ML+i*COLW+30;
@@ -7485,12 +7517,12 @@ function dayMapHtml(h,segFt){ segFt=segFt||dayLayoutFt; const P=plantsXY(h); if(
       items.forEach(x=>{ const sp=x.sp, e=emOf(sp), cy=Y(x.ft), ly=Math.max(cy,prev+LH); prev=ly; x._ly=ly; });
       /* if the stack ran past the bottom of the strip, pull it back up from the end so labels stay inside */
       let lim=MT+segFt*U+14; for(let k=items.length-1;k>=0;k--){ if(items[k]._ly>lim) items[k]._ly=lim; lim=items[k]._ly-LH; }
-      items.forEach(x=>{ const sp=x.sp, e=emOf(sp), cx=X(i), cy=Y(x.ft), ly=x._ly; const txt=esc(sp.common)+' '+(e.n>1?e.n+'×':'')+e.g+' gph'+(needsBasket(sp)?' ◆':'')+(sp.stake?' STAKE':'');
+      items.forEach(x=>{ const sp=x.sp, e=emOf(sp), cx=X(i), cy=Y(x.ft), ly=x._ly; const txt=esc(sp.common)+' '+(e.n>1?e.n+'×':'')+e.g+' gph'+(needsBasket(sp)?' ◆BASKET':'')+(isWoody(sp)?' TUBE':'')+(sp.stake?' STAKE':'');
         if(Math.abs(ly-cy)>1) o+=`<line x1="${cx+R}" y1="${cy}" x2="${cx+16}" y2="${ly-3}" stroke="#aaa" stroke-width=".8"/>`;
         o+=`<circle cx="${cx}" cy="${cy.toFixed(1)}" r="${R}" fill="${sp.color||'#666'}" stroke="#333" stroke-width="1"/><text x="${cx}" y="${(cy+2.8).toFixed(1)}" font-size="7.5" font-weight="700" fill="${lum(sp.color)<140?'#fff':'#111'}" text-anchor="middle">${e.g}</text>`
          +`<text x="${cx+18}" y="${(ly+0.5).toFixed(1)}" font-size="10.5" fill="#1a1a1a">${txt}</text>`; }); });
     o+=`</svg>`; out+=`<div style="page-break-inside:avoid">${o}</div>`; }
-  return `<p style="font-size:12px;color:#666;margin:2px 0">Looking along the hedgerow from its start: down the page is distance along the row, each column is a row. The number in each dot is the emitter rate in gph. ◆ gopher basket. Labels that crowd together slide down and join their dot with a thin line.</p>`+out; }
+  return `<p style="font-size:12px;color:#666;margin:2px 0">Looking along the hedgerow from its start: down the page is distance along the row, each column is a row. The number in each dot is the emitter rate in gph. ◆BASKET: gopher basket in the hole. TUBE: tree tube (every tree, shrub and vine). STAKE: tall marker or support stake. Labels that crowd together slide down and join their dot with a thin line.</p>`+out; }
 /* Top-down layout for planting day: the hedgerow straightened into strips of segFt feet, each plant a dot carrying its species number, plus a key and a scale bar. Distances are along the centreline and across between rows, so what you read off it is what you measure on the ground. */
 let dayLayoutFt=40;
 const DAY_DOT={over:'#2F5A39',mid:'#5E8A4A',vine:'#7A5C8F',ground:'#B8963E',nurse:'#8A6B4A'};
@@ -7890,7 +7922,10 @@ function exportJSON(){ const blob=new Blob([JSON.stringify(S,null,1)],{type:'app
 async function importJSON(file){ try{ const txt=await file.text(); const st=JSON.parse(txt); if(!st.ranches) throw new Error('not a design file');
     commit('Import design',()=>{ S=st; normalizeState(); }); if(map){ map.setView(R().center,R().zoom); drawAll(); } renderPanels(); UI.toast('Imported'); }
   catch(e){ UI.alert('Could not read that file: '+(e.message||e),'Import failed'); } }
+/* A sightings count made for another radius (the first version used 40 km) is cleared so Fill blanks recounts it. */
+function seenStaleClear(list){ (list||[]).forEach(sp=>{ if(sp&&sp.seen25!=null&&sp.seenKm!==SEEN_KM){ sp.seen25=null; sp.seenAt=null; sp.seenKm=null; } }); }
 function normalizeState(){ if(!S.species) S.species=JSON.parse(JSON.stringify(SPECIES_DEFAULT));
+  seenStaleClear(S.species);
   S.species.forEach(sp=>{ const def=SPECIES_DEFAULT.find(d=>d.id===sp.id); if(def) Object.keys(def).forEach(k=>{ if(sp[k]===undefined) sp[k]=def[k]; }); });
   S.ranches.forEach(r=>{ r.hexCache=r.hexCache||{}; r.water=r.water||{nodes:[],lines:[]}; r.creeks=r.creeks||[]; r.goals=r.goals||{}; r.plan=r.plan||{set:[]};
     r.origin=r.origin||r.center.slice();
@@ -8054,7 +8089,7 @@ async function trySignIn(){
   if(!cloudIdentity.role){ setAccessCode(''); if(status) status.textContent="That code wasn't recognized. Check it and try again."; return; }
   const [,sharedSpecies]=await Promise.all([loadMyViews(),loadSharedSpecies()]);
   S=data||defaultState(); normalizeState();
-  if(sharedSpecies) S.species=sharedSpecies; markSpeciesSynced();
+  if(sharedSpecies){ seenStaleClear(sharedSpecies); S.species=sharedSpecies; } markSpeciesSynced();
   hideStart(); finishBoot(); }
 function showMapLoadError(){
   document.getElementById('start').classList.add('show');
@@ -8099,7 +8134,7 @@ function demoBar(){ const sub=document.getElementById('ranchSub'); if(!sub||!sub
 async function demoBoot(){
   try{ const saved=localStorage.getItem(DEMO_KEY); S=saved?JSON.parse(saved):defaultState(); }catch(e){ S=defaultState(); }
   normalizeState(); if(R()&&!R().name) R().name='Demo ranch';
-  try{ const r=await fetch(CLOUD_SYNC_BASE+'/demo-species'); if(r.ok){ const list=await r.json(); if(Array.isArray(list)&&list.length) S.species=list; } }catch(e){}
+  try{ const r=await fetch(CLOUD_SYNC_BASE+'/demo-species'); if(r.ok){ const list=await r.json(); if(Array.isArray(list)&&list.length){ seenStaleClear(list); S.species=list; } } }catch(e){}
   markSpeciesSynced(); loadAutoSavePref(); finishBoot(); demoBar(); }
 (async function boot(){
   loadAutoSavePref();
@@ -8114,7 +8149,7 @@ async function demoBoot(){
     catch(e){ S=defaultState(); }
   }
   normalizeState();
-  if(sharedSpecies) S.species=sharedSpecies; markSpeciesSynced();
+  if(sharedSpecies){ seenStaleClear(sharedSpecies); S.species=sharedSpecies; } markSpeciesSynced();
   finishBoot();
 })();
 </script>
