@@ -7972,7 +7972,7 @@ function saveBadge(){ const box=document.getElementById('autoSaveBox'); if(box) 
 /* What "save" actually does: write the unnamed autosave copy, push to the cloud if
    configured, and update the named save slot too if this design has one. Runs either
    on the auto-save debounce or from a manual click — same work either way. */
-function persistNow(){ if(DEMO){ try{ localStorage.setItem(DEMO_KEY,JSON.stringify(S)); }catch(e){} markDirty(false); return; } try{ localStorage.setItem('hedgeright.autosave',JSON.stringify(S)); }catch(e){}
+function persistNow(){ if(DEMO_RESETTING) return; if(DEMO){ try{ localStorage.setItem(DEMO_KEY,JSON.stringify(S)); }catch(e){} markDirty(false); return; } try{ localStorage.setItem('hedgeright.autosave',JSON.stringify(S)); }catch(e){}
   if(curSave) saveAs(curSave.name); else markDirty(false);
   cloudPush(); }
 function manualSaveClick(){ clearTimeout(_saveT); persistNow(); }
@@ -8084,14 +8084,15 @@ function finishBoot(){
   renderPanels();
   showTab('ranch');
   renderCloudStatus();
-  window.addEventListener('beforeunload',()=>{ try{ localStorage.setItem(DEMO?DEMO_KEY:'hedgeright.autosave',JSON.stringify(S)); }catch(e){} });
+  window.addEventListener('beforeunload',()=>{ if(DEMO_RESETTING) return; try{ localStorage.setItem(DEMO?DEMO_KEY:'hedgeright.autosave',JSON.stringify(S)); }catch(e){} });
   document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') checkStale(); }); }
 function demoUrl(){ return location.origin+location.pathname+'?demo'; }
 function demoOpen(){ window.open(demoUrl(),'_blank'); }
 async function demoCopyLink(){ try{ await navigator.clipboard.writeText(demoUrl()); UI.toast('Demo link copied'); }catch(e){ UI.prompt('Demo link',demoUrl(),{title:'Demo link',ok:'Close'}); } }
 function demoEnter(){ location.href=location.pathname+'?demo'; }
 function demoExit(){ location.href=location.pathname; }
-function demoReset(){ try{ localStorage.removeItem(DEMO_KEY); }catch(e){} location.reload(); }
+let DEMO_RESETTING=false;
+function demoReset(){ DEMO_RESETTING=true; try{ localStorage.removeItem(DEMO_KEY); }catch(e){} location.reload(); }
 function demoBar(){ const sub=document.getElementById('ranchSub'); if(!sub||!sub.parentNode) return; const d=document.createElement('div'); d.id='demoBar';
   d.style.cssText='display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#2B2B2B;color:#fff;font-size:12px;line-height:1.3;padding:5px 8px 5px 10px;border-radius:8px;margin:4px 0';
   d.innerHTML='<span class="grow">Demo mode: work stays in this browser and is not shared</span><button class="small" style="margin:0" onclick="demoReset()" title="Clears the demo and starts over">Reset</button><button class="small" style="margin:0" onclick="demoExit()">Leave</button>'; sub.parentNode.insertBefore(d,sub); }
