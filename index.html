@@ -85,6 +85,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 #map{width:100%;height:100%;background:#0f1512}
 #modebar{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:900;display:flex;gap:6px;background:rgba(238,240,232,.94);padding:6px;border-radius:10px;border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.25)}
 #modebar button{white-space:nowrap}
+.mapfab{display:none}
 #m-finish{background:var(--paper2);color:var(--mute)}
 #m-finish.ready{background:var(--ok);color:#fff;border-color:var(--ok);font-weight:700}
 #m-finish:disabled{cursor:default;opacity:.75}
@@ -273,6 +274,8 @@ details summary{cursor:pointer;color:var(--mute);font-size:13px}
 #panel.collapsed{--panelW:0}
 @media (max-width:820px){#grip{display:none}}
 #panelToggle{display:none}
+#panelToggle svg{transition:transform .15s}
+#panelToggle[aria-expanded="false"] svg{transform:rotate(180deg)}
 #start{position:fixed;inset:0;z-index:2000;background:var(--paper);display:none;overflow:auto;padding:28px 16px 40px}
 #start.show{display:block}
 #startInner{max-width:620px;margin:0 auto}
@@ -518,6 +521,22 @@ body.wide{--panelW:560px}
   #stageBar{flex:none}
 }
 
+/* Phone: the map tools and the layer checkboxes cover a third of a small map, so they hide behind two buttons at the bottom corners. Picking a tool, or tapping the map, puts them away again.
+   While a shape is being drawn the Finish button stays showing. */
+@media (max-width:820px){
+  .mapfab{display:block;position:absolute;z-index:950;bottom:24px;background:rgba(238,240,232,.96);border:1px solid var(--line);border-radius:18px;padding:7px 14px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.25);max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mapfab.on,.mapfab.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+  #toolFab{left:6px}
+  #layerFab{right:6px}
+  #modebar,#mapWrap.docked #modebar{top:auto;bottom:66px}
+  #modebar:not(.open){background:none;border:0;box-shadow:none;padding:0;bottom:66px;left:auto;right:6px;transform:none}
+  #modeBanner{bottom:106px}
+  #modebar:not(.open)>button:not(#m-finish){display:none}
+  #mapWrap #layerBox,#mapWrap.notape #layerBox,#mapWrap.docked #layerBox,#mapWrap.notape.docked #layerBox{top:auto;bottom:66px;right:6px}
+  #layerBox:not(.open){display:none}
+  #panel.min{max-height:none}
+  #panelToggle{width:36px;padding:0!important}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -605,7 +624,7 @@ body.wide{--panelW:560px}
 <div id="app">
   <div id="panel">
     <div id="panelHead">
-      <button id="panelToggle" class="small" onclick="togglePanel()">Panel</button>
+      <button id="panelToggle" class="small" type="button" aria-expanded="true" aria-controls="panelBody" aria-label="Hide the planning panel to see more map" title="Hide the planning panel to see more map" onclick="togglePanel()"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <h1 style="display:flex;align-items:center;gap:8px;flex:1"><svg class="hrlogo" viewBox="0 0 96 56" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <line class="ground" x1="3" y1="49.0" x2="93" y2="49.0" stroke="#8A6B4A" stroke-width="1.6" stroke-linecap="round"/>
   <g class="p p1"><rect x="8" y="45.0" width="14" height="4" fill="#3D6B45"/><circle cx="8.0" cy="43.0" r="5.6" fill="#3D6B45"/><circle cx="22.0" cy="43.0" r="5.6" fill="#3D6B45"/><circle cx="15.0" cy="43.0" r="6.0" fill="#6FAF6A"/><circle cx="12.0" cy="39.0" r="6.0" fill="#6FAF6A"/><circle cx="18.5" cy="38.5" r="6.2" fill="#6FAF6A"/></g>
@@ -663,6 +682,8 @@ body.wide{--panelW:560px}
       <button id="m-aoi" onclick="toggleMode('aoi')" title="Outline the ground you want read and ranked — three corners is enough. Double-tap or Finish to close it.">Study area</button>
       <button id="m-finish" onclick="finishDraw()" style="display:none" title="Close the shape you're drawing.">Finish</button>
     </div>
+    <button id="toolFab" class="mapfab" onclick="toggleMapMenu('modebar')" title="Show the map tools: select, draw a hedgerow, paint, erase, water, study area">Tools</button>
+    <button id="layerFab" class="mapfab" onclick="toggleMapMenu('layerBox')" title="Show the map layers: plant heat map, acre hexes, soil units, labels">Layers</button>
     <div id="modeBanner"></div>
     <div id="busy"><svg class="hrlogo" viewBox="0 0 96 56" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
   <line class="ground" x1="3" y1="49.0" x2="93" y2="49.0" stroke="#8A6B4A" stroke-width="1.6" stroke-linecap="round"/>
@@ -2758,7 +2779,7 @@ function initMap(){
   hexCtx=hexCanvas.getContext('2d'); heatCtx=heatCanvasEl.getContext('2d');
   map.createPane('waterP'); map.getPane('waterP').style.zIndex=450;
   rowLayer=L.layerGroup().addTo(map); plantLayer=L.layerGroup().addTo(map); waterLayer=L.layerGroup().addTo(map); tmpLayer=L.layerGroup().addTo(map); tmpPtsLayer=L.layerGroup().addTo(map); foundLayer=L.layerGroup().addTo(map); handleLayer=L.layerGroup().addTo(map);
-  map.on('click',onMapClick); map.on('dblclick',(e)=>{ clearTimeout(_selClickTimer); if(isDrawMode(mode)) finishDraw(); else map.setZoomAround(e.latlng,map.getZoom()+1); });
+  map.on('click',()=>closeMapMenus()); map.on('click',onMapClick); map.on('dblclick',(e)=>{ clearTimeout(_selClickTimer); if(isDrawMode(mode)) finishDraw(); else map.setZoomAround(e.latlng,map.getZoom()+1); });
   map.on('mousedown',onDown); map.on('mousemove',onMove); map.on('mouseup',onUp); document.addEventListener('mouseup',()=>{ if(painting) onUp(); });
   map.on('moveend',()=>{ saveMyView(); if(hexOn) drawHexes(); if(heatOn) paintHeatCanvas(); if(soilOn) loadSoilPolys(); if(heatOn&&!aoi()) runHeat(); drawAll(); });
   map.on('zoomend',()=>{ if(hexOn) drawHexes(); if(heatOn) paintHeatCanvas(); drawAll(); });
@@ -2927,7 +2948,7 @@ const DRAW_MODES=['hedge','pond','aoi','wline','creek','wnode'];
 const isDrawMode=m=>DRAW_MODES.includes(m);
 function setMode(m){ if(isDrawMode(mode)) tmpPts=[]; { const t=document.getElementById('hexTip'); if(t&&m!=='select') t.classList.remove('show'); } tmpLayer.clearLayers(); tmpPtsLayer.clearLayers(); mode=m; painting=false;
   document.querySelectorAll('#modebar button').forEach(b=>b.classList.toggle('on',b.id==='m-'+m));
-  document.getElementById('m-finish').style.display=isDrawMode(m)?'':'none'; finishButton();
+  document.getElementById('m-finish').style.display=isDrawMode(m)?'':'none'; finishButton(); if(typeof syncMapFabs==='function') syncMapFabs();
   map.dragging.enable();
   map.getContainer().classList.toggle('hr-drawing',m!=='select');
   map.getContainer().style.cursor=(m==='select')?'':'crosshair';
@@ -4329,7 +4350,7 @@ function seedFromPlants(h,i){ return [...new Set(h.rows[i].plants.map(p=>p.sp))]
    shrub species and one ground species per 30 ft (about 4 to 8 plants each), so a 120 ft row comes to about 10 species. A count set
    in the Rows tab always wins. */
 function recSpecies(L){ return {dom:Math.max(1,Math.round(L/80)),mid:L>=40?Math.min(6,Math.max(1,Math.round(L/30))):0,ground:Math.min(6,Math.max(3,Math.round(L/30)))}; }
-const BUILD_ID='2026-12-26 16:40'; /* shown as a tooltip on the HedgeRight title, to tell which copy of the file a browser is running */
+const BUILD_ID='2026-12-26 17:30'; /* shown as a tooltip on the HedgeRight title, to tell which copy of the file a browser is running */
 try{ window.addEventListener('DOMContentLoaded',()=>{ const b=document.getElementById('buildTag'); if(b) b.title='Build '+BUILD_ID; }); console.log('HedgeRight build '+BUILD_ID); }catch(e){}
 const MON_FULL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function isNativeSp(sp){ return effOrigin(sp)==='Native'; }
@@ -4756,7 +4777,14 @@ function showTab(t){ document.querySelectorAll('#tabs button').forEach(b=>b.clas
   renderStageHint(t); document.getElementById('panel').classList.remove('min');
   renderTabIfNeeded(t); }
 function renderTabIfNeeded(t){ if(t==='ranch') renderRanch(); else if(t==='goals') renderGoals(); else if(t==='rows') renderRows(); else if(t==='paint') renderPaint(); else if(t==='water') renderWater(); else if(t==='build') renderBuild(); else if(t==='shop') renderShop(); else if(t==='report') renderReport(); }
-function togglePanel(){ document.getElementById('panel').classList.toggle('min'); }
+/* Phone map menus: the tool bar and the layer checkboxes open from two buttons and close again after a pick or a tap on the map. */
+function toggleMapMenu(id){ const el=document.getElementById(id); if(!el) return; const was=el.classList.contains('open'); closeMapMenus(); if(!was) el.classList.add('open'); syncMapFabs(); }
+function closeMapMenus(){ ['modebar','layerBox'].forEach(i=>{ const e=document.getElementById(i); if(e) e.classList.remove('open'); }); syncMapFabs(); }
+function syncMapFabs(){ const t=document.getElementById('toolFab'), l=document.getElementById('layerFab'); if(!t||!l) return;
+  const cur=document.querySelector('#modebar button.on:not(#m-finish)'); const open=document.getElementById('modebar').classList.contains('open');
+  t.textContent=(cur&&cur.id!=='m-select')?'Tools: '+cur.textContent:'Tools'; t.classList.toggle('on',open||(cur&&cur.id!=='m-select')); l.classList.toggle('on',document.getElementById('layerBox').classList.contains('open')); }
+document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('#modebar button'); if(b&&b.id!=='m-finish'){ document.getElementById('modebar').classList.remove('open'); syncMapFabs(); } });
+function togglePanel(){ const pn=document.getElementById('panel'); pn.classList.toggle('min'); const open=!pn.classList.contains('min'), b=document.getElementById('panelToggle'); if(b){ const t=open?'Hide the planning panel to see more map':'Show the planning panel'; b.setAttribute('aria-expanded',open?'true':'false'); b.setAttribute('aria-label',t); b.title=t; } if(typeof map!=='undefined'&&map) setTimeout(()=>map.invalidateSize(),50); }
 function currentTab(){ const b=document.querySelector('#tabs button.on'); return b?b.dataset.tab:'ranch'; }
 const STAGE_ORDER=['ranch','water','goals','rows','paint','build','shop','report'];
 function stageDone(t){ const r=R(); switch(t){
