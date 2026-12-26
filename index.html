@@ -129,7 +129,7 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .dockSp .fit{flex:0 0 auto;font-variant-numeric:tabular-nums;font-size:12px;color:var(--mute)}
 .dockTab{position:absolute;right:12px;bottom:6px;font-size:12px}
 #growDock:not(.show) .dockTab{display:none}
-@media (max-width:820px){#growDock{max-height:44vh;bottom:0}.dockBody{flex-direction:column;gap:8px}.dockFacts{flex:none}}
+@media (max-width:820px){#growDock{max-height:45%;bottom:0}.dockBody{flex-direction:column;gap:8px}.dockFacts{flex:none}}
 #mapWrap.notape #readout,#mapWrap.notape #layerBox{bottom:12px}
 @media (max-width:820px){#mapWrap.notape #readout{bottom:auto;top:8px}#mapWrap.notape #layerBox{bottom:auto;top:44px}}
 #tapeHead{display:flex;gap:10px;align-items:center;padding:4px 12px;font-size:13px;color:var(--mute)}
@@ -534,6 +534,12 @@ body.wide{--panelW:560px}
   #modebar:not(.open)>button:not(#m-finish){display:none}
   #mapWrap #layerBox,#mapWrap.notape #layerBox,#mapWrap.docked #layerBox,#mapWrap.notape.docked #layerBox{top:auto;bottom:66px;right:6px}
   #layerBox:not(.open){display:none}
+  /* With the acre dock open along the bottom, the two buttons and their menus move to the top of the map */
+  #mapWrap.docked .mapfab{bottom:auto;top:8px;z-index:960}
+  #mapWrap.docked #toolFab{left:56px}
+  #mapWrap.docked #modebar,#mapWrap.docked #modebar:not(.open){bottom:auto;top:48px;left:6px;right:auto;transform:none}
+  #mapWrap.docked #modebar:not(.open)>#m-finish{position:absolute;left:0}
+  #mapWrap.docked #mapWrap #layerBox,#mapWrap.docked #layerBox,#mapWrap.notape.docked #layerBox{bottom:auto;top:48px;right:6px}
   #panel.min{max-height:none}
   #panelToggle{width:36px;padding:0!important}
 }
@@ -4164,13 +4170,15 @@ function gateSkipped(h,sp){ if(!h||!sp||reqIds(h).includes(sp.id)||haveState()[s
   if(h.nearVines!==false&&isPierceHost(sp)) return 'a host of the Pierce\'s disease bacterium and sharpshooters, and grapevines are nearby';
   if(R().skipUnseen!==false&&seenNone(sp)) return 'no sightings within '+SEEN_KM+' km of the ranch'; return ''; }
 function setNearVines(v){ const h=curHedge(); if(!h) return; commit(v?'Grapevines nearby: skip Pierce\'s disease hosts':'No grapevines nearby: allow Pierce\'s disease hosts',()=>{ h.nearVines=!!v; }); renderPanels(); }
+function setMaxShare(v){ const n=+v||0; commit(n?'Limit any one species to '+n+'%':'No limit on one species\'s share',()=>{ R().maxSharePct=n; }); renderPanels(); }
 function setRanchFlag(k,v){ commit(k==='skipUnseen'?(v?'Skip unseen species in Auto-fill':'Allow unseen species in Auto-fill'):(v?'Allow non-native species in Auto-fill':'Skip non-native species in Auto-fill'),()=>{ R()[k]=!!v; }); renderPanels(); }
 function fillBlocked(h){ h=h||curHedge(); const s=new Set(h?planExcluded(h):[]); if(h) S.species.forEach(sp=>{ if(coastalSkipped(h,sp)||gateSkipped(h,sp)) s.add(sp.id); }); if(R().inStockOnly&&h){ const req=new Set(reqIds(h)), use=ranchUseMap(h.id); S.species.forEach(sp=>{ if(!req.has(sp.id)&&(!stockNow(sp)||stockLeft(sp,use)<=0)) s.add(sp.id); }); } return s; }
 function setInStockOnly(on){ commit(on?'Auto-fill only in-stock species':'Auto-fill any species',()=>{ R().inStockOnly=!!on; }); renderPanels(); }
 function stockToggleHtml(){ const w=wsData(); const cnt=S.species.filter(stockNow).length; return `<label class="small" style="display:block;margin:6px 0" title="Auto-fill skips any species with no stock at Cal Flora, Watershed or Urban Tree Farm right now (species you already have, and required ones, are always allowed). Stock is as of the last prices and Watershed list you loaded."><input type="checkbox" ${R().inStockOnly?'checked':''} onchange="setInStockOnly(this.checked)"> Auto-fill only species in stock now <span class="mute">(${cnt} of ${S.species.length}; Watershed list ${esc(String(w.asOf||'not loaded'))})</span></label>`
   +`<label class="small" style="display:block;margin:6px 0" title="Auto-fill skips a tree, shrub or vine that has no research-grade iNaturalist sighting within 40 km of the ranch (the Seen column of the species sheet, filled with Fill blanks). Required species and ones you have are always allowed."><input type="checkbox" ${R().skipUnseen!==false?'checked':''} onchange="setRanchFlag('skipUnseen',this.checked)"> Skip trees and shrubs never seen within 40 km <span class="mute">(${S.species.filter(seenNone).length} flagged)</span></label>`
   +`<label class="small" style="display:block;margin:6px 0" title="On by default. Blue elderberry, California blackberry, coyote brush, mule fat, willows, mugwort and white alder host the Pierce's disease bacterium, and the blue-green sharpshooter that carries it lives on them. Auto-fill skips them in this hedgerow (required species and ones you own are still used). Untick for a hedgerow far from grapevines. Set per hedgerow."><input type="checkbox" ${(curHedge()||{}).nearVines!==false?'checked':''} onchange="setNearVines(this.checked)"> Grapevines nearby: skip Pierce's disease hosts <span class="mute">(${S.species.filter(isPierceHost).length} species)</span></label>`
-  +`<label class="small" style="display:block;margin:6px 0" title="Off by default: Auto-fill skips species marked Non-Native and known garden hybrids such as Moonshine yarrow."><input type="checkbox" ${R().allowNonNative?'checked':''} onchange="setRanchFlag('allowNonNative',this.checked)"> Allow non-native and hybrid species</label>`; }
+  +`<label class="small" style="display:block;margin:6px 0" title="Off by default: Auto-fill skips species marked Non-Native and known garden hybrids such as Moonshine yarrow."><input type="checkbox" ${R().allowNonNative?'checked':''} onchange="setRanchFlag('allowNonNative',this.checked)"> Allow non-native and hybrid species</label>`
+  +`<label class="small" style="display:block;margin:6px 0" title="Auto-fill moves plants of any species (counting its varieties together) that would be more than this share of a hedgerow over to other species that suit the ground and are available. The Plan tab warns at this share too. No limit keeps whatever the fit favors, and the Plan tab warns above 12%. Skipped when some plants in the hedgerow are yours or the species is required."> Limit any one species and its varieties to <select onchange="setMaxShare(this.value)">${[[0,'no limit'],[10,'10%'],[12,'12%'],[15,'15%'],[20,'20%'],[25,'25%']].map(o=>`<option value="${o[0]}"${(R().maxSharePct||0)===o[0]?' selected':''}>${o[1]}</option>`).join('')}</select> of a hedgerow</label>`; }
 function planExcluded(h){ h=h||curHedge(); if(!h) return []; h.excluded=h.excluded||[]; return h.excluded; }
 function bloomCoverage(ids){ const cov=new Array(12).fill(0); ids.forEach(id=>{ const sp=SP(id); if(sp) (sp.bloom||[]).forEach(m=>cov[m-1]++); }); return cov; }
 function storyCoverage(ids){ const st={over:0,mid:0,ground:0,nurse:0,vine:0}; ids.forEach(id=>{ const sp=SP(id); if(sp) st[sp.story]++; }); return st; }
@@ -4350,7 +4358,7 @@ function seedFromPlants(h,i){ return [...new Set(h.rows[i].plants.map(p=>p.sp))]
    shrub species and one ground species per 30 ft (about 4 to 8 plants each), so a 120 ft row comes to about 10 species. A count set
    in the Rows tab always wins. */
 function recSpecies(L){ return {dom:Math.max(1,Math.round(L/80)),mid:L>=40?Math.min(6,Math.max(1,Math.round(L/30))):0,ground:Math.min(6,Math.max(3,Math.round(L/30)))}; }
-const BUILD_ID='2026-12-26 17:30'; /* shown as a tooltip on the HedgeRight title, to tell which copy of the file a browser is running */
+const BUILD_ID='2026-12-26 18:45'; /* shown as a tooltip on the HedgeRight title, to tell which copy of the file a browser is running */
 try{ window.addEventListener('DOMContentLoaded',()=>{ const b=document.getElementById('buildTag'); if(b) b.title='Build '+BUILD_ID; }); console.log('HedgeRight build '+BUILD_ID); }catch(e){}
 const MON_FULL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function isNativeSp(sp){ return effOrigin(sp)==='Native'; }
@@ -4630,6 +4638,31 @@ function shortfalls(h,i,moist){ const r=h.rows[i], out=[], L=rowLenFt(h,i), cap=
       :'the rest were ruled out by shade, root or spacing checks';
     out.push(`${r.name}: asked for ${asked} ${label} species${want<asked?` (capped at ${want} by row length)`:''}, got ${got} — ${why}.`); });
   return out; }
+/* Maximum share: no species (counted with its varieties, as the Plan tab does) above pct% of the hedgerow. The extra plants go to the best other species of the same layer that suits the
+   ground, is not already a variety of the same group, and is available (with only-in-stock on, in stock). Species the person owns and required species are never moved. Returns notes for the log. */
+function capShares(h,pct){ const notes=[]; if(!pct) return notes; const tot=h.rows.reduce((a,r)=>a+r.plants.length,0); if(tot<8) return notes;
+  const maxN=Math.max(1,Math.floor(tot*(pct+0.49)/100)), req=new Set(reqIds(h)), gOf=sp=>varGroup(sp)||baseSci(sp), skip=new Set();
+  const counts=()=>{ const g={}, c={}; h.rows.forEach(r=>r.plants.forEach(p=>{ const sp=SP(p.sp); if(!sp||haveState()[p.sp]) return; c[p.sp]=(c[p.sp]||0)+1; const k=gOf(sp); g[k]=(g[k]||0)+1; })); return {g,c}; };
+  for(let pass=0;pass<14;pass++){ const {g,c}=counts(); const over=Object.keys(g).filter(k=>g[k]>maxN&&!skip.has(k)).sort((a,b)=>g[b]-g[a]); if(!over.length) break;
+    const key=over[0]; skip.add(key); const members=Object.keys(c).filter(id=>gOf(SP(id))===key).sort((a,b)=>c[b]-c[a]), lead=SP(members[0]).common.replace(/\s*[-\u2013].*$/,'');
+    if(members.some(id=>req.has(id))){ notes.push(lead+' is '+Math.round(g[key]/tot*100)+'% of the hedgerow, over the '+pct+'% limit, but one of its varieties is a species you required, so it was left alone.'); continue; }
+    let excess=g[key]-maxN; const start=excess, moved={};
+    for(const mid of members){ if(excess<=0) break; const take=Math.min(excess,c[mid]); let left=take;
+      while(left>0){ const per=Math.min(left,Math.max(2,Math.ceil(take/3))), now=counts().g;
+        const cands=swapCandidates(h,mid,per).filter(x=>x.enough&&x.at&&!x.mate&&x.sp.tol!=='shade'&&x.fit>=FIT_PREF&&gOf(x.sp)!==key&&(now[gOf(x.sp)]||0)<maxN&&!req.has(x.sp.id)).sort((a,b)=>b.score-a.score);
+        if(!cands.length){ /* no new species left: spread over same-layer species already in the hedgerow that still have room under the limit */
+          const src=SP(mid), rowsWith=h.rows.map((r,i)=>i).filter(i=>h.rows[i].plants.some(p=>p.sp===mid)), moist=rowMoistures(h), use=ranchUseMap(h.id), cc=counts().c;
+          Object.keys(cc).map(SP).filter(x=>x&&x.id!==mid&&!req.has(x.id)&&gOf(x)!==key&&x.tol!=='shade'&&(x.story===src.story||(src.story==='nurse'&&x.story==='ground')||(src.story==='ground'&&x.story==='nurse'))&&regimeOk(x,h.rows[rowsWith[0]].regime)).forEach(x=>{ const room=maxN-(now[gOf(x)]||0); if(room<=0) return;
+            const fit=rowsWith.reduce((a,i)=>{ const f=fitForRow(x,h,i,moist[i],h.rows[i].regime); return a+(f?f.score:0.5); },0)/rowsWith.length; if(fit<FIT_PREF) return;
+            if(R().inStockOnly&&!haveState()[x.id]&&stockLeft(x,use)<cc[x.id]+1) return; const g=goalScore(x); cands.push({sp:x,score:(g!=null?0.55*g:0.3)+0.45*fit,left:(R().inStockOnly&&!haveState()[x.id])?stockLeft(x,use)-cc[x.id]:null}); });
+          cands.sort((a,b)=>b.score-a.score); }
+        if(!cands.length) break; const c0=cands[0]; let give=Math.min(per,maxN-(now[gOf(c0.sp)]||0)); if(c0.left!=null) give=Math.min(give,c0.left); if(give<=0) break;
+        const n=swapPartial(h,mid,give,c0.sp.id); if(!n) break; left-=n; moved[c0.sp.common]=(moved[c0.sp.common]||0)+n; }
+      excess-=take-left; }
+    const mv=Object.keys(moved); const did=start-Math.max(0,excess);
+    if(did>0) notes.push('Limited '+lead+' and its varieties to '+(g[key]-did)+' of '+tot+' plants ('+pct+'% limit; it was '+g[key]+'): moved '+did+' to '+mv.map(k=>k+' '+moved[k]).join(', ')+'.');
+    if(excess>0) notes.push(lead+' and its varieties are still '+Math.round((g[key]-did)/tot*100)+'% of the hedgerow, over the '+pct+'% limit: no other available species of that layer suits this ground.'); }
+  return notes; }
 function populateHedge(h){ h.accepted=[]; const n=h.rows.length; const moist=rowMoistures(h); const pool=candidatePool(h); if(!pool.length){ readout('Nothing to choose from — set goals or tick a plan set first.'); return null; }
   /* Plants already in a row are kept, exactly as they are, and everything new is placed around them
      (see layoutRow's note). A row with no plants takes the original path unchanged. Two steps are
@@ -4668,6 +4701,7 @@ function populateHedge(h){ h.accepted=[]; const n=h.rows.length; const moist=row
       if(c){ const n=swapPartial(h,l.id,k,c.sp.id); fixes.push((n>=here?'Swapped ':'Used '+(here-n)+' '+l.sp.common+' and swapped ')+n+' '+(n>=here?l.sp.common+' ':'')+'for '+c.sp.common+': only '+stock+' '+l.sp.common+' are in stock at '+nurseryName(l.nursery)+' ('+containerLabel(l.key)+') and the plan needs '+l.rn+' across the ranch'+(altWhy.t?'; '+altWhy.t:'')+'.'); }
       else if(role&&role!=='dom'){ const n=trimSpecies(h,l.id,k); fixes.push('Trimmed '+n+' '+l.sp.common+': only '+stock+' are in stock and the plan needs '+l.rn+' across the ranch, and no in-stock substitute fits, so '+n+' fewer than the spacing calls for were planted.'); }
       else fixes.push(l.sp.common+': only '+stock+' in stock and the plan needs '+l.rn+' across the ranch, and no in-stock substitute fits. See the Cost tab.'); }); }
+  if(R().maxSharePct){ if(anyKept) fixes.push('The '+R().maxSharePct+'% limit on one species was not applied, because some plants in '+h.name+' are yours and Auto-fill does not move those.'); else fixes.push(...capShares(h,R().maxSharePct)); }
   /* The per-row lines are written from the FINAL rows. They used to be written right after the first layout, before conflict repair,
      which swaps species and re-lays rows out, so they could name species that repair had since replaced (and miss the ones it brought in). */
   const whyNotes=[]; fin.forEach(({i})=>{ const r=h.rows[i]; if(r.comp.midWhy&&r.comp.midWhy.length) whyNotes.push(r.name+': mid-story species not used (asked for '+r.comp.midAsked+'): '+r.comp.midWhy.map(x=>x.name+' ('+x.why+')').join('; ')+'.'); }); const ROLEN={dom:'tree/dominant',mid:'mid-story',ground:'ground',nurse:'nurse',vine:'vine'}; fin.forEach(({i})=>{ const r=h.rows[i]; const bits=r.comp.filter(c=>c.g!==undefined||c.fit!==undefined||c.gapMonth).map(c=>{ const q=SP(c.sp); if(!q) return null; return q.common+' ('+(ROLEN[c.role]||c.role)+'; goal '+(c.g!=null?Math.round(c.g*100)+'%':'n/a')+', row fit '+(c.fit!=null?Math.round(c.fit*100)+'%':'n/a')+(c.gapMonth?'; added to cover '+MON_FULL[c.gapMonth-1]+' bloom':'')+')'; }).filter(Boolean); if(bits.length) whyNotes.push(r.name+' picks: '+bits.join('; ')+'.'); });
@@ -4774,7 +4808,7 @@ function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;'
 function setHtml(id,html){ const el=document.getElementById(id); if(el) el.innerHTML=html; }
 function showTab(t){ document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
   document.querySelectorAll('.tab').forEach(el=>el.classList.toggle('on',el.id==='tab-'+t));
-  renderStageHint(t); document.getElementById('panel').classList.remove('min');
+  renderStageHint(t);
   renderTabIfNeeded(t); }
 function renderTabIfNeeded(t){ if(t==='ranch') renderRanch(); else if(t==='goals') renderGoals(); else if(t==='rows') renderRows(); else if(t==='paint') renderPaint(); else if(t==='water') renderWater(); else if(t==='build') renderBuild(); else if(t==='shop') renderShop(); else if(t==='report') renderReport(); }
 /* Phone map menus: the tool bar and the layer checkboxes open from two buttons and close again after a pick or a tap on the map. */
@@ -4784,7 +4818,10 @@ function syncMapFabs(){ const t=document.getElementById('toolFab'), l=document.g
   const cur=document.querySelector('#modebar button.on:not(#m-finish)'); const open=document.getElementById('modebar').classList.contains('open');
   t.textContent=(cur&&cur.id!=='m-select')?'Tools: '+cur.textContent:'Tools'; t.classList.toggle('on',open||(cur&&cur.id!=='m-select')); l.classList.toggle('on',document.getElementById('layerBox').classList.contains('open')); }
 document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('#modebar button'); if(b&&b.id!=='m-finish'){ document.getElementById('modebar').classList.remove('open'); syncMapFabs(); } });
-function togglePanel(){ const pn=document.getElementById('panel'); pn.classList.toggle('min'); const open=!pn.classList.contains('min'), b=document.getElementById('panelToggle'); if(b){ const t=open?'Hide the planning panel to see more map':'Show the planning panel'; b.setAttribute('aria-expanded',open?'true':'false'); b.setAttribute('aria-label',t); b.title=t; } if(typeof map!=='undefined'&&map) setTimeout(()=>map.invalidateSize(),50); }
+/* The phone's panel can be collapsed to give the map the whole screen. Only the person's own taps change that (the chevron, or the Next button),
+   so tapping the map or a tool that switches tabs no longer pops the panel back open. */
+function setPanelOpen(open){ const pn=document.getElementById('panel'); pn.classList.toggle('min',!open); const b=document.getElementById('panelToggle'); if(b){ const t=open?'Hide the planning panel to see more map':'Show the planning panel'; b.setAttribute('aria-expanded',open?'true':'false'); b.setAttribute('aria-label',t); b.title=t; } if(typeof map!=='undefined'&&map) setTimeout(()=>map.invalidateSize(),50); }
+function togglePanel(){ setPanelOpen(document.getElementById('panel').classList.contains('min')); }
 function currentTab(){ const b=document.querySelector('#tabs button.on'); return b?b.dataset.tab:'ranch'; }
 const STAGE_ORDER=['ranch','water','goals','rows','paint','build','shop','report'];
 function stageDone(t){ const r=R(); switch(t){
@@ -4816,7 +4853,7 @@ function renderStageBar(t){ const el=document.getElementById('stageBar'); if(!el
     paint:r.hedgerows.some(h=>h.rows.some(rr=>rr.plants.length))?'':'Paint by hand, or auto-fill from the Rows tab.',
     build:'',shop:'',report:''}[t];
   const label={water:'Set up water',goals:'Explore goals',rows:'Draw rows',paint:'Plant',build:'Build',shop:'Cost it',report:'View plan'}[nx];
-  el.innerHTML=nx?`<span class="why">${esc(why)}</span><span class="grow"></span><button class="nxt" onclick="showTab('${nx}')" ${(nx==='rows'&&!r.hedgerows.length)?'':''}>${esc(label)} →</button>`
+  el.innerHTML=nx?`<span class="why">${esc(why)}</span><span class="grow"></span><button class="nxt" onclick="setPanelOpen(true);showTab('${nx}')" ${(nx==='rows'&&!r.hedgerows.length)?'':''}>${esc(label)} →</button>`
                  :`<span class="why">That is every stage — jump back to any tab above to keep refining.</span>`; }
 /* Everything in the Settings dialog stages into these instead of writing through
    commit()/saveSoon()/setAccessCode() directly — nothing here touches the shared
@@ -7848,9 +7885,14 @@ function renderShop(){ const h=curHedge(); if(!h){ setHtml('tab-shop',`<p class=
 function addShopLine(){ }
 function exportShopCSV(){ const h=curHedge(); if(!h) return; const lines=shopLines(h); const rows=[['species','qty','size','unit cost','line cost','status','already have','price source','price as of','in stock','ranch qty','short by','expected loss % by yr 3']];
   lines.forEach(l=>rows.push([l.sp.common,l.n,l.sizeLabel,l.unit,lineCost(l),l.status,l.have?'yes':'',l.src==='nursery'?nurseryName(l.nursery):'estimate',l.asOf||'',l.stock==null?'':l.stock,l.rn,shortBy(l)||'',l.loss==null?'':l.loss])); downloadCSV('plant-shopping-list.csv',rows); }
+/* The shopping list in the planting day report, grouped by where each species is bought (Cal Flora, Watershed, Urban Tree Farm), species A to Z inside each group, so one nursery's plants can be picked in one go.
+   Species with no nursery price, and ones you already have, come last. */
+function shopGroups(lines){ const order=['cfn','ws','utf'], gs={}; lines.forEach(l=>{ const k=l.have?'have':(l.src==='nursery'?(l.nursery||'cfn'):'none'); (gs[k]=gs[k]||[]).push(l); });
+  const label={cfn:nurseryName('cfn'),ws:nurseryName('ws'),utf:nurseryName('utf'),none:'No nursery price (estimate)',have:'Already have'};
+  return order.concat(['none','have']).filter(k=>gs[k]).map(k=>({key:k,label:label[k],items:gs[k].slice().sort((a,b)=>a.sp.common.localeCompare(b.sp.common)),cost:k==='have'?0:gs[k].reduce((a,l)=>a+lineCost(l),0)})); }
 function shopDocHtml(h){ const lines=shopLines(h); const total=shopTotals(lines); const yrs=[...new Set(lines.filter(l=>l.asOf).map(l=>fmtAsOf(l.asOf)))];
   return `<h2>Shopping list</h2>${shortBannerHtml(lines,true)}<table border="1" cellpadding="4" style="border-collapse:collapse;width:100%"><tr><th>Species</th><th>Qty</th><th>In stock</th><th>Size</th><th>Buy at</th><th>Each</th><th>Cost</th><th>Yr-3 loss</th></tr>`
-    +lines.map(l=>`<tr${shortOnStock(l)?' style="background:#FCEBC8"':''}><td>${esc(l.sp.common)}</td><td>${l.n}</td><td>${l.have?'have':(l.stock==null?'—':(shortOnStock(l)?'<b>'+Math.max(0,l.stock)+' (short '+shortBy(l)+(ranchNote(l)?'; '+ranchNote(l):'')+')</b>':l.stock))}</td><td>${esc(l.sizeLabel)}</td><td>${l.src==='nursery'?esc(nurseryName(l.nursery)):'—'}</td><td>${l.src==='nursery'?'':'~'}$${fmtMoney(l.unit)}</td><td>${l.have?'have':'$'+fmtMoney(lineCost(l))}</td><td>${l.loss==null?'—':l.loss+'%'}</td></tr>`).join('')+`</table><p><b>Total: $${fmtMoney(total)}</b>${lines.some(l=>l.have)?' (species marked "have" are not counted)':''}</p><p style="font-size:12px">~ is a generic estimate; other prices are the nursery named in the Buy at column${yrs.length?' ('+yrs.join(', ')+')':''}; Watershed's list changes monthly and they ask you to confirm availability. Yr-3 loss scales each species' expected loss by the container chosen; the factors are assumptions.</p>`; }
+    +shopGroups(lines).map(g=>`<tr style="background:#E7EADF"><td colspan="8"><b>${esc(g.label)}</b> · ${g.items.length} species${g.cost?' · $'+fmtMoney(g.cost):''}</td></tr>`+g.items.map(l=>`<tr${shortOnStock(l)?' style="background:#FCEBC8"':''}><td>${esc(l.sp.common)}</td><td>${l.n}</td><td>${l.have?'have':(l.stock==null?'—':(shortOnStock(l)?'<b>'+Math.max(0,l.stock)+' (short '+shortBy(l)+(ranchNote(l)?'; '+ranchNote(l):'')+')</b>':l.stock))}</td><td>${esc(l.sizeLabel)}</td><td>${l.src==='nursery'?esc(nurseryName(l.nursery)):'—'}</td><td>${l.src==='nursery'?'':'~'}$${fmtMoney(l.unit)}</td><td>${l.have?'have':'$'+fmtMoney(lineCost(l))}</td><td>${l.loss==null?'—':l.loss+'%'}</td></tr>`).join('')).join('')+`</table><p><b>Total: $${fmtMoney(total)}</b>${lines.some(l=>l.have)?' (species marked "have" are not counted)':''}</p><p style="font-size:12px">~ is a generic estimate; other prices are the nursery named in the Buy at column${yrs.length?' ('+yrs.join(', ')+')':''}; Watershed's list changes monthly and they ask you to confirm availability. Yr-3 loss scales each species' expected loss by the container chosen; the factors are assumptions.</p>`; }
 function downloadCSV(name,rows){ const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\\n');
   const blob=new Blob([csv],{type:'text/csv'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; a.click(); }
 function shoppingHtml(h){ return shopDocHtml(h); }
@@ -7911,7 +7953,7 @@ function plantCheckItems(h){ const ids=[...new Set(h.rows.flatMap(r=>r.plants.ma
     if(h.nearVines!==false&&isPierceHost(sp)) add(2,sp,'hosts the Pierce\'s disease bacterium and sharpshooters; keep it away from grapevines');
     const c=coldF(sp); if(c!=null&&c>low) add(2,sp,'is rated only to '+c+'\u00b0F; the ranch has seen '+low+'\u00b0F'); });
   const grp={}; ids.forEach(id=>{ const sp=SP(id); if(!sp||own(id)) return; const g=varGroup(sp)||baseSci(sp); grp[g]=grp[g]||{n:0,names:new Set(),sp}; grp[g].n+=cnt[id]; grp[g].names.add(sp.common); });
-  Object.keys(grp).forEach(g=>{ const x=grp[g], pc=Math.round(x.n/tot*100); if(pc>12) add(2,x.sp,'and its varieties make up '+pc+'% of the hedgerow ('+x.n+' of '+tot+'); one disease or one cold winter could take them all'); });
+  Object.keys(grp).forEach(g=>{ const x=grp[g], pc=Math.round(x.n/tot*100); if(pc>(R().maxSharePct||12)) add(2,x.sp,'and its varieties make up '+pc+'% of the hedgerow ('+x.n+' of '+tot+'); one disease or one cold winter could take them all'); });
   return out.sort((a,b)=>a.sev-b.sev||a.sp.common.localeCompare(b.sp.common)); }
 function plantCheckPanelHtml(){ const hs=sortedHedges().filter(h=>h.rows.some(r=>r.plants.length)); if(!hs.length) return '';
   const body=hs.map(h=>{ const it=plantCheckItems(h); return `<p class="small" style="margin:8px 0 2px"><b>${esc(h.name)}</b> ${it.length?'<span class="mute">('+it.length+' to look at)</span>':'<span class="mute">nothing flagged</span>'}</p>`+(it.length?'<ul class="small" style="margin:0 0 6px 18px">'+it.map(x=>`<li${x.sev===1?' style="color:#b00020"':''}><b>${esc(x.sp.common)}</b> ${esc(x.msg)}</li>`).join('')+'</ul>':''); }).join('');
