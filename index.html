@@ -145,12 +145,16 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
 .tapeDot:hover{stroke:var(--ink);stroke-width:2}
 
 .swatch{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid rgba(0,0,0,.3);vertical-align:-2px;margin-right:6px}
-.sp{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;cursor:pointer;border:1px solid transparent}
+.sp{display:flex;align-items:flex-start;gap:8px;padding:5px 6px;border-radius:6px;cursor:pointer;border:1px solid transparent}
 .sp:hover{background:#fff}
 .sp.on{border-color:var(--ink);background:#fff}
 .sp.excluded{opacity:.5}
 .sp.excluded .n{color:var(--mute)}
 .sp .n{flex:1;min-width:0}
+.sp>input[type=checkbox]{margin:3px 0 0}
+.sp>.swatch{margin-top:4px}
+.sp>.fit{margin-top:3px}
+.sp>.ib,.sp>button{margin-top:0}
 .sp .n i{color:var(--mute);font-size:12px;display:block;font-style:italic}
 .bigbtn{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:10px 14px;border-radius:12px;
   border:1px solid var(--line);background:#fff;margin:8px 0;line-height:1.25}
@@ -184,6 +188,7 @@ details summary{cursor:pointer;color:var(--mute);font-size:13px}
    dragged (it can't — only Select mode's centerline handles are draggable). */
 #map.hr-drawing,#map.hr-drawing .leaflet-grab,#map.hr-drawing .leaflet-interactive:not(.vh){cursor:crosshair!important}
 .vh{cursor:grab!important}
+.vh.sel{background:#E8A33D!important}
 .leaflet-tooltip.rowlab{background:rgba(30,42,34,.9);color:#EEF0E8;border:0;font-size:12px;padding:2px 6px;border-radius:4px;box-shadow:none}
 .leaflet-tooltip.rowlab::before{display:none}
 .vh{width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.4)}
@@ -496,6 +501,30 @@ body.wide{--panelW:560px}
   .dialwrap{gap:8px}.dial{width:150px;height:150px}
   body.wide{--panelW:100%}
 }
+/* Phone layout. The panel column may not grow past the screen (a wide Cost table or a bold tab label used to widen the whole page and push the header
+   buttons, the map checkboxes and the Plan tab off the right edge), the tab bar scrolls sideways instead of squeezing, the header is two compact rows,
+   and the scrolling part gets most of the panel's height. */
+@media (max-width:820px){
+  html,body{max-width:100vw;overflow-x:hidden}
+  #app{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
+  #panel{min-width:0;max-height:64vh;max-height:64dvh}
+  #mapWrap{min-width:0;min-height:30vh;min-height:30dvh}
+  #panelHead{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:6px 10px 4px}
+  #panelHead h1{order:1;flex:1 1 0;min-width:0;font-size:17px;gap:6px;flex-wrap:nowrap}
+  #panelHead .hrlogo{width:40px;height:24px;flex:none}
+  #panelHead #panelToggle{order:2;float:none;margin:0}
+  #panelHead #histBar,#panelHead #ranchSub{order:3;flex:1 1 100%;min-width:0}
+  #panelHead .sub{margin-top:0}
+  #headBtns{flex:none}
+  #headBtns button,#panelToggle,#histBar button{height:32px;padding:0 10px;font-size:13px;line-height:1;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box}
+  #headBtns button:last-child{font-size:17px;padding:0 9px}
+  #tabs{overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  #tabs::-webkit-scrollbar{display:none}
+  #tabs button{flex:1 0 auto;padding:6px 11px 5px;white-space:nowrap}
+  #stageHint{padding:3px 10px!important;font-size:12px}
+  #panelBody{padding:8px 10px 12px;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  #stageBar{flex:none}
+}
 
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -524,7 +553,7 @@ body.wide{--panelW:560px}
     <span class="small mute" id="sgStatus"></span>
     <span class="grow"></span>
     <button class="small" id="sgFill" style="display:none" onclick="sgFillMenu()" title="One-time fills for blank cells: native status, coastal only, and everything else (size, bloom, sun, water and so on) from Calflora and Calscape. Each shows what it will change first, and nothing is kept until you press Save.">Fill blanks</button>
-    <button class="small" id="sgUpdAll" style="display:none" onclick="sgUpdateAll()" title="Asks the nursery about every species here, one a second: refreshes prices, stock and sizes available, and fills what is blank. Species it does not list are skipped. Nothing is kept until you press Save.">Update all from nursery</button>
+    <button class="small" id="sgUpdAll" style="display:none" onclick="sgUpdateAll()" title="Asks Cal Flora about every species here, one a second: refreshes prices, stock and sizes available, and fills what is blank. Also fetches the current Watershed and Urban Tree Farm lists, which apply at once. Species it does not list are skipped. Nothing is kept until you press Save.">Update all from nursery</button>
     <button class="small" id="sgUt" style="display:none" onclick="utAddDialog()" title="Search the Urban Tree Farm inventory and add plants to the library as drafts.">Add Urban Tree Farm plants</button>
     <button class="small" id="sgWs" style="display:none" onclick="wsAddMissing()" title="Adds the species the Watershed Nursery Cooperative lists that the library does not have, as drafts with only a name, layer and sizes filled in.">Add Watershed species</button>
     <button class="small" id="sgImport" style="display:none" onclick="openImportGrid()" title="Opens an empty sheet where you can load plants from a Cal Flora Nursery Plant Finder address, look them over and edit them, and add only the ones you tick.">Import from Cal Flora Nursery…</button>
@@ -2110,7 +2139,8 @@ async function sgUpdateAll(){ if(_sgUpd&&_sgUpd.running){ _sgUpd.cancel=true; sg
   let ok=0,changed=0,missing=0,failed=0,streak=0; const missList=[], failList=[]; const total=_speciesGridDraft.length;
   const tally=()=>changed+' updated · '+(ok-changed)+' already current · '+missing+' not at the nursery'+(failed?' · '+failed+' failed':'');
   sgpOpen(total);
-  try{ sgSay('Loading the nursery catalog…'); sgpSet(0,total,'',tally(),true); await loadCatalog(false);
+  const wsut=[]; /* Watershed and Urban Tree Farm lists, fetched first; they apply to the ranch at once (they are not part of the sheet's draft) */
+  try{ sgSay('Updating Watershed and Urban Tree Farm prices…'); sgpSet(0,total,'Watershed and Urban Tree Farm lists',tally(),true); wsut.push(await fetchNurseryListQuiet('ws'),await fetchNurseryListQuiet('ut')); sgSay('Loading the nursery catalog…'); await loadCatalog(false);
     for(let i=0;i<_speciesGridDraft.length&&!run.cancel;i++){ const sp=_speciesGridDraft&&_speciesGridDraft[i]; if(!sp) break; sgSay('Updating '+(i+1)+' of '+total+': '+sp.common+'…'); sgpSet(i,total,sp.common,tally()); let requested=false;
       try{ const r=await fetchNurseryUpdate(sp); requested=true; if(!_speciesGridDraft) break; _speciesGridDraft[i]=r.merged; _sgChanged[sp.id]=new Set(r.changed); if(r.changed.length) changed++; ok++; streak=0; }
       catch(e){ if(e&&e.notFound){ missing++; missList.push(sp.common+(sp.sci?' ('+sp.sci+')':'')); } else{ failed++; requested=true; failList.push({name:sp.common+(sp.sci?' ('+sp.sci+')':''),why:String((e&&e.message)||e)}); if(++streak>=3){ run.cancel=true; sgSay('Stopped after 3 failures in a row: '+((e&&e.message)||e)); } } }
@@ -2119,7 +2149,7 @@ async function sgUpdateAll(){ if(_sgUpd&&_sgUpd.running){ _sgUpd.cancel=true; sg
   }catch(e){ run.running=false; if(btn) btn.textContent='Update all from nursery'; sgSay('Could not load the nursery catalog: '+((e&&e.message)||e)); return; }
   finally{ sgpClose(); }
   run.running=false; if(btn) btn.textContent='Update all from nursery'; if(!_speciesGridDraft) return; paintSpeciesGrid();
-  if(!/^Stopped after 3/.test((document.getElementById('sgStatus')||{}).textContent||'')) sgSay((run.cancel?'Stopped. ':'')+'Checked '+(ok+missing+failed)+' of '+total+': '+changed+' updated, '+(ok-changed)+' already current, '+missing+' not at the nursery'+(failed?', '+failed+' failed':'')+'. Save to keep the changes.');
+  if(!/^Stopped after 3/.test((document.getElementById('sgStatus')||{}).textContent||'')) sgSay((run.cancel?'Stopped. ':'')+'Cal Flora: checked '+(ok+missing+failed)+' of '+total+': '+changed+' updated, '+(ok-changed)+' already current, '+missing+' not at the nursery'+(failed?', '+failed+' failed':'')+'. '+wsut.map(x=>x.ok?x.msg+' updated.':x.msg+' (not updated)').join(' ')+' Save to keep the Cal Flora changes.');
   if(missList.length||failList.length){ const li=a=>'<ul class="small" style="margin:4px 0 10px 18px">'+a.map(x=>'<li>'+x+'</li>').join('')+'</ul>'; const html=(failList.length?'<p><b>Failed ('+failList.length+')</b>, usually a timeout or a page the nursery changed. Try that species alone with its refresh button.</p>'+li(failList.map(f=>esc(f.name)+': '+esc(f.why))):'')+(missList.length?'<p><b>Not found at the nursery ('+missList.length+')</b>, so these keep their current data. A different name or spelling at the nursery is the usual reason.</p>'+li(missList.map(esc)):''); try{ console.log('Nursery update, not found:',missList,'failed:',failList); }catch(e){} UI.open('Nursery update details',html,[{label:'OK',primary:true,value:true}]); } }
 /* ---- Fill blank species fields from web pages (Calscape, Calflora) ----
    The Worker's /source route fetches one page (allowlisted hosts, robots.txt obeyed); an adapter in WEB_SOURCES
@@ -2610,6 +2640,22 @@ function rowOffsetsFt(h){ const n=h.rows.length; const gaps=[]; for(let i=0;i<n-
   return off.map(o=>h.side==='left'?o:h.side==='right'?-o:o-total/2); }
 function rowLines(h){ return rowOffsetsFt(h).map(o=>offsetLine(h.centerline,o*FT_M)); }
 function rowLenFt(h,i){ return pathLenFt(rowLines(h)[i]); }
+/* Gate gaps. A hedgerow stays one hedgerow; a gap is a stretch of its centerline (the gate's centre, "at", and width "w", both in feet from the start) where no plants go. Plants also keep GATE_CLEAR_FT back from the gate posts. The drip lines still run straight through, in a sleeve under the gate. */
+const GATE_CLEAR_FT=4;
+function hedgeGates(h){ return (h&&Array.isArray(h.gates))?h.gates.filter(g=>g&&isFinite(+g.at)&&+g.w>0):[]; }
+function gateRangesFt(h,i){ const gs=hedgeGates(h); if(!gs.length) return []; const k=rowLenFt(h,i)/(pathLenFt(h.centerline)||1); return gs.map(g=>[Math.max(0,(+g.at-g.w/2-GATE_CLEAR_FT)*k),(+g.at+g.w/2+GATE_CLEAR_FT)*k]); }
+function removePlantsInGates(h){ let n=0; h.rows.forEach((r,i)=>{ const rg=gateRangesFt(h,i); if(!rg.length) return; const keep=r.plants.filter(p=>!rg.some(x=>p.ft>x[0]&&p.ft<x[1])); n+=r.plants.length-keep.length; r.plants=keep; }); return n; }
+let gatePick=null; /* null, or the index of the gate being placed (-1 = a new one) while waiting for a click on the map */
+function pickGate(k){ const h=curHedge(); if(!h) return; gatePick=k; map.getContainer().style.cursor='crosshair'; renderPanels(); readout('Click the hedgerow where the gate is. Esc cancels.'); }
+function cancelGatePick(){ if(gatePick===null) return; gatePick=null; map.getContainer().style.cursor=''; renderPanels(); readout(''); }
+function placeGateAt(ll){ const h=curHedge(); if(!h||gatePick===null) return false; const pr=projectToLine(ll,h.centerline); const k=gatePick; gatePick=null; map.getContainer().style.cursor=''; let n=0, ft=Math.round(pr.ft);
+  commit(k<0?'Add gate gap':'Move gate gap',()=>{ h.gates=h.gates||[]; if(k<0) h.gates.push({at:ft,w:10}); else if(h.gates[k]) h.gates[k].at=ft; n=removePlantsInGates(h); }); drawAll(); renderPanels(); saveSoon(); readout('Gate gap at '+ft+' ft along '+h.name+'.'+(n?' '+n+' plant'+(n>1?'s':'')+' in the gap removed.':'')); return true; }
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') cancelGatePick(); });
+function addGate(){ pickGate(-1); }
+function setGate(k,key,val){ const h=curHedge(); if(!h||!h.gates||!h.gates[k]) return; let n=0; commit('Set gate gap',()=>{ const g=h.gates[k]; const L=pathLenFt(h.centerline); g[key]=key==='at'?Math.max(0,Math.min(L,+val||0)):Math.max(2,Math.min(60,+val||10)); n=removePlantsInGates(h); }); drawAll(); renderPanels(); saveSoon(); if(n) readout(n+' plant'+(n>1?'s':'')+' in the gap removed.'); }
+function delGate(k){ const h=curHedge(); if(!h||!h.gates) return; commit('Remove gate gap',()=>{ h.gates.splice(k,1); if(!h.gates.length) delete h.gates; }); drawAll(); renderPanels(); saveSoon(); }
+function gateHtml(){ const h=curHedge(); if(!h) return ''; const L=Math.round(pathLenFt(h.centerline)), gs=h.gates||[];
+  return `<div style="margin:8px 0" class="small"><b title="A stretch of the hedgerow with no plants, such as a gate. Plants stop ${GATE_CLEAR_FT} ft short of the gap on each side. The drip lines run through it, in a sleeve buried under the gate.">Gate gaps</b>${gs.map((g,k)=>`<div class="row" style="align-items:center;margin:4px 0"><label style="margin:0">at</label><input type="number" min="0" max="${L}" step="1" value="${g.at}" style="width:70px" onchange="setGate(${k},'at',this.value)"><span class="mute">ft of ${L}, width</span><input type="number" min="2" max="60" step="1" value="${g.w}" style="width:60px" onchange="setGate(${k},'w',this.value)"><span class="mute">ft</span><button class="small" onclick="pickGate(${k})" title="Click the hedgerow on the map to move this gate">Move on map</button><button class="small" onclick="delGate(${k})">Remove</button></div>`).join('')}<div><button class="small ${gatePick!==null?'primary':''}" onclick="${gatePick!==null?'cancelGatePick()':'addGate()'}">${gatePick!==null?'Click the hedgerow on the map (cancel)':'Add gate gap, click on map'}</button></div></div>`; }
 function hexKeyFor(ll){ const [x,y]=toXY(ll); const q=(Math.sqrt(3)/3*x-1/3*y)/HEX_S, r=(2/3*y)/HEX_S; return hexRound(q,r); }
 function hexRound(q,r){ let x=q,z=r,y=-x-z, rx=Math.round(x),ry=Math.round(y),rz=Math.round(z); const dx=Math.abs(rx-x),dy=Math.abs(ry-y),dz=Math.abs(rz-z);
   if(dx>dy&&dx>dz) rx=-ry-rz; else if(dy>dz) ry=-rx-rz; else rz=-rx-ry; return [rx,rz]; }
@@ -2742,7 +2788,14 @@ function drawRows(){ drawRowLines(); R().hedgerows.forEach(h=>{ if(h.id===S.sel.
    being dragged the way calling the full drawRows() (which recreates handles) did. */
 function drawRowLines(){ rowLayer.clearLayers(); const labels=document.getElementById('lyLabels').checked, z=map.getZoom();
   R().hedgerows.forEach(h=>{ const sel=h.id===S.sel.hedge; const lines=rowLines(h);
-    L.polyline(h.centerline,{pane:'rowP',color:sel?'#fff':'#d9dccf',weight:1,opacity:.55,dashArray:'4 6',interactive:false}).addTo(rowLayer);
+    { const cl=L.polyline(h.centerline,{pane:'rowP',color:sel?'#fff':'#d9dccf',weight:1,opacity:.55,dashArray:'4 6',interactive:sel&&mode==='select'}).addTo(rowLayer);
+      if(sel&&mode==='select') cl.on('dblclick',e=>{ L.DomEvent.stop(e); const ll=[e.latlng.lat,e.latlng.lng], pr=projectToLine(ll,h.centerline); let acc=0, idx=h.centerline.length-1; for(let q=1;q<h.centerline.length;q++){ acc+=pathLenFt([h.centerline[q-1],h.centerline[q]]); if(pr.ft<=acc+0.01){ idx=q; break; } } commit('Add point to '+h.name,()=>{ h.centerline.splice(idx,0,pr.ll); }); drawAll(); renderPanels(); saveSoon(); }); }
+    hedgeGates(h).forEach(g=>{ const c=h.centerline; const seg=(a,b)=>[pointAtFt(c,Math.max(0,a)),pointAtFt(c,b)];
+      L.polyline(seg(+g.at-g.w/2-GATE_CLEAR_FT,+g.at+g.w/2+GATE_CLEAR_FT),{pane:'rowP',color:'#E8A33D',weight:9,opacity:.28,interactive:false}).addTo(rowLayer);
+      L.polyline(seg(+g.at-g.w/2,+g.at+g.w/2),{pane:'rowP',color:'#E8A33D',weight:5,opacity:.95,interactive:false}).addTo(rowLayer);
+      if(sel&&mode==='select'){ const gi=h.gates.indexOf(g); const mk=L.marker(pointAtFt(c,+g.at),{draggable:true,icon:L.divIcon({className:'',html:'<div style="width:16px;height:16px;border-radius:50%;background:#E8A33D;border:2px solid #fff;box-shadow:0 0 3px #000"></div>',iconSize:[16,16],iconAnchor:[8,8]}),zIndexOffset:900}).bindTooltip('Gate gap, '+g.w+' ft. Drag along the hedgerow.',{direction:'top'}).addTo(rowLayer);
+        mk.on('drag',ev=>{ const pr=projectToLine([ev.latlng.lat,ev.latlng.lng],c); mk.setLatLng(pr.ll); });
+        mk.on('dragend',()=>{ const pr=projectToLine([mk.getLatLng().lat,mk.getLatLng().lng],c); setGate(gi,'at',Math.round(pr.ft)); }); } });
     lines.forEach((pts,i)=>{ const r=h.rows[i]; const rsel=sel&&S.sel.row===i;
       const pl=L.polyline(pts,{pane:'rowP',color:rsel?'#fff':(sel?'#E6EAD9':'#B7BFA9'),weight:rsel?3:2,opacity:.9,interactive:mode==='select'}).addTo(rowLayer);
       if(mode==='select') pl.on('click',e=>{ L.DomEvent.stop(e); S.sel.hedge=h.id; S.sel.row=i; drawAll(); renderPanels(); });
@@ -2750,10 +2803,18 @@ function drawRowLines(){ rowLayer.clearLayers(); const labels=document.getElemen
     });
   });
 }
-function drawHandles(h){ handleLayer.clearLayers(); h.centerline.forEach((pt,i)=>{ const mk=L.marker(pt,{draggable:true,icon:L.divIcon({className:'vh',iconSize:[18,18]}),keyboard:false,zIndexOffset:900}).addTo(handleLayer);
+let selPt=null; /* the selected hedgerow point: {h:hedgeId,i:index} */
+function deleteSelPoint(){ const h=curHedge(); if(!h||!selPt||selPt.h!==h.id||selPt.i>=h.centerline.length) return false; if(h.centerline.length<=2){ UI.toast('A hedgerow needs at least two points.'); return true; }
+  const i=selPt.i, c=h.centerline, d=q=>{ const a=toXY(c[i]), b=toXY(c[q]); return Math.hypot(a[0]-b[0],a[1]-b[1]); }; const near=(i===0)?1:(i===c.length-1)?i-1:(d(i-1)<=d(i+1)?i-1:i+1); const keepIdx=near>i?near-1:near;
+  commit('Delete point from '+h.name,()=>{ c.splice(i,1); clampPlants(h); clampGates(h); }); selPt={h:h.id,i:keepIdx}; drawAll(); renderPanels(); saveSoon(); return true; }
+document.addEventListener('keydown',e=>{ if((e.key!=='Delete'&&e.key!=='Backspace')||mode!=='select') return; const t=e.target; if(t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable)) return; if(deleteSelPoint()) e.preventDefault(); });
+function drawHandles(h){ handleLayer.clearLayers(); h.centerline.forEach((pt,i)=>{ const mk=L.marker(pt,{draggable:true,icon:L.divIcon({className:'vh'+(selPt&&selPt.h===h.id&&selPt.i===i?' sel':''),iconSize:[18,18]}),keyboard:false,zIndexOffset:900}).addTo(handleLayer);
+  mk.bindTooltip('Click to select, Delete key removes it. Drag to move.',{direction:'top',offset:[0,-8]});
+  mk.on('click',e=>{ L.DomEvent.stop(e); selPt={h:h.id,i}; drawHandles(h); });
   let before=null; mk.on('dragstart',()=>{ before=JSON.stringify(S); });
   mk.on('drag',()=>{ const ll=mk.getLatLng(); h.centerline[i]=[ll.lat,ll.lng]; drawRowLines(); });
-  mk.on('dragend',()=>{ clampPlants(h); if(before&&JSON.stringify(S)!==before){ HIST.stack.push({label:'Reshape '+h.name,state:before}); if(HIST.stack.length>HIST.max) HIST.stack.shift(); HIST.redo.length=0; updateHistButtons(); UI.toast('Reshape '+h.name,{label:'Undo',fn:undo}); } before=null; drawAll(); renderPanels(); saveSoon(); }); }); }
+  mk.on('dragend',()=>{ clampPlants(h); clampGates(h); if(before&&JSON.stringify(S)!==before){ HIST.stack.push({label:'Reshape '+h.name,state:before}); if(HIST.stack.length>HIST.max) HIST.stack.shift(); HIST.redo.length=0; updateHistButtons(); UI.toast('Reshape '+h.name,{label:'Undo',fn:undo}); } before=null; drawAll(); renderPanels(); saveSoon(); }); }); }
+function clampGates(h){ if(!h.gates) return; const L=pathLenFt(h.centerline); h.gates.forEach(g=>{ g.at=Math.min(g.at,L); }); }
 function clampPlants(h){ h.rows.forEach((r,i)=>{ const L=rowLenFt(h,i); r.plants=r.plants.filter(p=>p.ft<=L+0.5); }); }
 function plantRadius(){ const z=map.getZoom(); return z>=20?7:z>=19?5:z>=18?4:z>=17?3:2; }
 /* Only plants in view, plus a screen of margin on every side, are drawn: an SVG marker costs more than a canvas dot, and the
@@ -2892,7 +2953,11 @@ function toggleMode(m){ setMode(mode===m?'select':m); }
 function toggleWnodeKind(k){ if(mode==='wnode'&&wnodeKind===k) setMode('select'); else { const keep=mode==='wnode'?tmpPts.slice():[]; wnodeKind=k; setMode('wnode'); if(keep.length){ tmpPts=keep; drawTmp(); } } }
 let wnodeKind='tank';
 let _selClickTimer=null;
+let _tmpDragAt=0;
 function onMapClick(e){ const ll=[e.latlng.lat,e.latlng.lng];
+  if(isDrawMode(mode)&&Date.now()-_tmpDragAt<500) return; /* the click that ends a point drag is not a new point */
+  if((mode==='hedge'||mode==='creek'||mode==='wline')&&tmpPts.length&&tmpPts.some(q=>map.latLngToContainerPoint(q).distanceTo(e.containerPoint)<10)) return; /* nor is a click on a point already placed */
+  if(gatePick!==null){ placeGateAt(ll); return; }
   if((mode==='pond'||mode==='aoi')&&nearFirstPt(ll)){ finishDraw(); return; }
   if(mode==='aoi'){ tmpPts.push(ll); drawTmp(); readout('Study area: '+tmpPts.length+' corner'+(tmpPts.length===1?'':'s')+(tmpPts.length>=3?' · '+polyAreaAcres(tmpPts).toFixed(1)+' acres':'')+' · Finish to close'); return; }
   if(mode==='creek'){ tmpPts.push(ll); drawTmp(); readout('Creek: '+tmpPts.length+' point'+(tmpPts.length===1?'':'s')+(tmpPts.length>1?' · '+Math.round(pathLenFt(tmpPts))+' ft':'')+' · Finish to end'); return; }
@@ -2915,8 +2980,9 @@ function drawTmpLine(){ tmpLayer.clearLayers(); if(tmpPts.length) ((mode==='pond
    added/removed, never on every drag tick (see drawTmpLine above). */
 function drawTmpPoints(){ tmpPtsLayer.clearLayers(); tmpPts.forEach((p,i)=>{ const first=i===0&&tmpPts.length>=3&&(mode==='pond'||mode==='aoi');
     const mk=L.marker(p,{draggable:true,icon:L.divIcon({className:'vh',iconSize:first?[22,22]:[14,14]}),keyboard:false,zIndexOffset:950}).addTo(tmpPtsLayer);
-    mk.on('drag',()=>{ const ll=mk.getLatLng(); tmpPts[i]=[ll.lat,ll.lng]; drawTmpLine(); modeBanner(); finishButton(); });
-    mk.on('dragend',()=>{ modeBanner(); finishButton(); });
+    mk.on('dragstart',()=>{ _tmpDragAt=Date.now(); });
+    mk.on('drag',()=>{ _tmpDragAt=Date.now(); const ll=mk.getLatLng(); tmpPts[i]=[ll.lat,ll.lng]; drawTmpLine(); modeBanner(); finishButton(); });
+    mk.on('dragend',()=>{ _tmpDragAt=Date.now(); modeBanner(); finishButton(); });
     if(mode==='wnode') L.tooltip({permanent:true,direction:'top',className:'rowlab',offset:[0,-8]}).setLatLng(p).setContent((WKINDS[wnodeKind]||{label:'node'}).label.toLowerCase()).addTo(tmpPtsLayer);
     if(first){ mk.on('click',e=>{ L.DomEvent.stop(e); finishDraw(); }); L.tooltip({permanent:true,direction:'top',className:'rowlab',offset:[0,-8]}).setLatLng(p).setContent('tap to close').addTo(tmpPtsLayer); } }); }
 function finishDraw(){ const m=mode; const pts=tmpPts.slice(); tmpPts=[]; tmpLayer.clearLayers(); tmpPtsLayer.clearLayers();
@@ -2948,6 +3014,7 @@ function brush(ll){ const nr=nearestRow(ll,tolFt()); if(!nr){ return; } const r=
   if(mode==='erase'){ const before=r.plants.length; r.plants=r.plants.filter(p=>Math.abs(p.ft-nr.ft)>3); if(r.plants.length!==before) drawPlants(); return; }
   const sp=SP(S.sel.species); if(!sp){ readout('Pick a species first.'); return; }
   const minGap=nr.h.minGapFt||2, ft=Math.round(nr.ft*2)/2;
+  if(gateRangesFt(nr.h,nr.i).some(x=>ft>x[0]&&ft<x[1])){ readout('That is inside the gate gap, so nothing is planted there.'); return; }
   for(const p of r.plants){ const d=Math.abs(p.ft-ft); if(d<minGap) return; if(p.sp===sp.id&&d<sp.spacingFt) return; }
   if(sp.id==='sage'){ for(const p of r.plants){ if(Math.abs(p.ft-ft)<4) return; } }
   r.plants.push({sp:sp.id,ft}); r.plants.sort((a,b)=>a.ft-b.ft);
@@ -3703,8 +3770,8 @@ function applyIrrigation(h,plan){ const W=R().water; const src=plan.src;
 /* Regulator for a zone: the emitters' minimum pressure plus the loss along the longest lateral, rounded up to a common size. None where the pressure left at the valve is
    not clearly above that, because a regulator can only lower pressure (on a weak gravity feed it would only add friction). */
 function zoneRegulatorPsi(z){ const need=z.minPsi+psiFromFt(Math.max(...z.laterals.map(l=>l.loss))), sz=[15,20,25,30,40].find(x=>x>=need)||Math.ceil(need/5)*5; return z.mainEndPsi>sz+3?sz:0; }
-function irrigationBOM(plan){ const items={};
-  plan.zones.forEach(z=>{ const add=(k,n)=>items[k]=(items[k]||0)+n;
+function irrigationBOM(plan){ const items={}, fitBy={}; /* fittings counted by barb size, for the allowance lines below */
+  plan.zones.forEach(z=>{ const add=(k,n)=>items[k]=(items[k]||0)+n, fitAdd=(sz,n)=>{ fitBy[sz]=fitBy[sz]||{n:0,zones:new Set()}; fitBy[sz].n+=n; fitBy[sz].zones.add(z); };
     add(z.main.pipe.label,Math.ceil(z.mainFt));
     z.laterals.forEach(l=>add(l.pipe.label,Math.ceil(l.row.len)));
     /* Fittings, from the plan. Barbed poly; a battery timer valve with 3/4" garden-hose threads (inlet is a female swivel nut, outlet is male thread). Chain per zone:
@@ -3713,11 +3780,13 @@ function irrigationBOM(plan){ const items={};
     segs.sort((a,b)=>b.id-a.id); const reg=zoneRegulatorPsi(z);
     add('Battery timer valve, 3/4" hose thread',1); add('Inline filter, 200 mesh, 3/4" hose thread',1);
     if(reg) add('Pressure regulator, '+reg+' psi, 3/4" hose thread',1);
-    add('Adapter, 3/4" male hose thread to '+nom(z.main.pipe)+' barb (timer inlet)',1);
-    add('Adapter, 3/4" female hose thread to '+nom(segs[0])+' barb (timer outlet)',1);
-    segs.slice(1).forEach(pp=>add('Barbed tee, '+nom(pp),1));
-    segs.forEach(pp=>add('Lateral end cap or flush valve, '+nom(pp)+' barb',1)); });
-  { const fit=Object.keys(items).filter(k=>/^(Adapter|Barbed tee|Lateral end)/.test(k)).reduce((a,k)=>a+items[k],0); if(fit) items['Barbed couplings and elbows, repair and routing allowance']=Math.max(2*plan.zones.length,Math.ceil(fit*0.15)); }
+    add('Adapter, 3/4" male hose thread to '+nom(z.main.pipe)+' barb (timer inlet)',1); fitAdd(nom(z.main.pipe),1);
+    add('Adapter, 3/4" female hose thread to '+nom(segs[0])+' barb (timer outlet)',1); fitAdd(nom(segs[0]),1);
+    segs.slice(1).forEach(pp=>{ add('Barbed tee, '+nom(pp),1); fitAdd(nom(pp),1); });
+    segs.forEach(pp=>{ add('Lateral end cap or flush valve, '+nom(pp)+' barb',1); fitAdd(nom(pp),1); }); });
+  { const gt=hedgeGates(plan.h); if(gt.length) items['PVC sleeve, 2 in x 10 ft, for the lines under the gate']=Math.ceil(gt.reduce((a,g)=>a+(+g.w)+2,0)/10); }
+  /* One allowance line per pipe size, so each says which pipe its couplings and elbows are for. */
+  Object.keys(fitBy).sort().forEach(sz=>{ items['Barbed couplings and elbows, '+sz+' barb, repair and routing allowance']=Math.max(2*fitBy[sz].zones.size,Math.ceil(fitBy[sz].n*0.15)); });
   const emit={}, em0={}; plan.zones.forEach(z=>z.rows.forEach(x=>x.r.plants.forEach(pl=>{ const sp=SP(pl.sp); if(!sp) return; const e=em0[sp.id]||(em0[sp.id]=emitterSpec(sp,plan.h)); const k='Emitter, '+e.g+' gph'+(e.est?' (estimated)':''); emit[k]=(emit[k]||0)+e.n; })));
   Object.keys(emit).sort().forEach(k=>{ items[k]=emit[k]; });
   return items; }
@@ -3873,6 +3942,9 @@ function fillPanelText(f){ const ps=fillPanels(f); if(!ps.length) return '<b>non
 function selNode(id){ S.sel.wnode=id; S.sel.wline=null; S.sel.creek=null; _wScroll=true; drawWater(); renderPanels(); showTab('water'); }
 function panelsOfHtml(t){ const ps=R().water.nodes.filter(n=>n.kind==='panel'&&n.powers===t.id), what=t.kind==='pump'?'this pump':'the pressure pump';
   if(ps.length) return `<p class="small">Solar panel for ${what}: ${ps.map(p=>`<a href="#" onclick="selNode('${p.id}');return false">${esc(p.name||'Solar panel')}</a>, ${+p.panelW>0?p.panelW+' W':'size not entered'}, wire ${panelWireFt(p)} ft`).join('; ')}. <span class="mute">Change it in the panel's own pane.</span></p>`;
+  /* A tank's pressure pump can run from the fill pump's panel and battery (the panel's "Also runs the pressure pump" box). Then it already has a panel, so no second one is offered. */
+  if(t.kind==='tank'){ const sh=R().water.nodes.filter(n=>n.kind==='panel'&&sharedTank(n)&&sharedTank(n).id===t.id);
+    if(sh.length) return `<p class="small">Solar panel for the pressure pump: ${sh.map(p=>`<a href="#" onclick="selNode('${p.id}');return false">${esc(p.name||'Solar panel')}</a>, ${+p.panelW>0?p.panelW+' W':'size not entered'}`).join('; ')}, shared with the fill pump (one battery and controller for both). <span class="mute">To give the pressure pump its own panel, untick "Also runs the pressure pump" in that panel's pane.</span></p>`; }
   return `<p class="small">No solar panel for ${what}. <button class="small" onclick="addPanelFor('${t.id}')">Add a solar panel</button></p>${panelPickHtml(t)}`; }
 function newPanelName(){ const used=new Set(R().water.nodes.filter(x=>x.kind==='panel').map(x=>x.name)); let i=1; while(used.has('Solar panel '+i)) i++; return 'Solar panel '+i; }
 function panelPickHtml(t){ const others=R().water.nodes.filter(n=>n.kind==='panel'&&n.powers!==t.id); if(!others.length) return '';
@@ -4265,7 +4337,7 @@ function seedFromPlants(h,i){ return [...new Set(h.rows[i].plants.map(p=>p.sp))]
    shrub species and one ground species per 30 ft (about 4 to 8 plants each), so a 120 ft row comes to about 10 species. A count set
    in the Rows tab always wins. */
 function recSpecies(L){ return {dom:Math.max(1,Math.round(L/80)),mid:L>=40?Math.min(6,Math.max(1,Math.round(L/30))):0,ground:Math.min(6,Math.max(3,Math.round(L/30)))}; }
-const BUILD_ID='2026-11-19 11:35'; /* shown as a tooltip on the HedgeRight title, to tell which copy of the file a browser is running */
+const BUILD_ID='2026-12-26 15:30'; /* shown as a tooltip on the HedgeRight title, to tell which copy of the file a browser is running */
 try{ window.addEventListener('DOMContentLoaded',()=>{ const b=document.getElementById('buildTag'); if(b) b.title='Build '+BUILD_ID; }); console.log('HedgeRight build '+BUILD_ID); }catch(e){}
 const MON_FULL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function isNativeSp(sp){ return effOrigin(sp)==='Native'; }
@@ -4290,7 +4362,7 @@ function diversityCheck(h){ const out=[]; const plants=[]; h.rows.forEach((r,i)=
   h.rows.forEach((r,i)=>{ const rp=plants.filter(x=>x.i===i); if(!rp.length) return; const L=rowLenFt(h,i), rec=recSpecies(L), want=rec.dom+rec.mid+rec.ground, n=new Set(rp.map(x=>groupKey(x.sp))).size; /* two entries of one species count once */
     const woody=rp.filter(x=>x.sp.story==='over'||x.sp.story==='mid');
     if(!woody.length) out.push({lvl:'warn',t:r.name+' has only ground-layer plants, no trees or shrubs.'});
-    else { const f=woody.map(x=>x.ft).sort((a,b)=>a-b); let big=0,at=0; for(let k=1;k<f.length;k++) if(f[k]-f[k-1]>big){ big=f[k]-f[k-1]; at=f[k-1]; } if(big>15) out.push({lvl:'warn',t:r.name+' has a '+Math.round(big)+' ft stretch with no tree or shrub (starting about '+Math.round(at)+' ft along). Unbroken hedgerows serve bumblebees and spiders better than gappy ones.'}); }
+    else { const gr=gateRangesFt(h,i); const f=woody.map(x=>({ft:x.ft,g:-1})); gr.forEach((x,gi)=>f.push({ft:x[0],g:gi},{ft:x[1],g:gi})); f.sort((a,b)=>a.ft-b.ft||a.g-b.g); let big=0,at=0; for(let k=1;k<f.length;k++){ if(gr.some(x=>f[k-1].ft>=x[0]-0.01&&f[k].ft<=x[1]+0.01)) continue; if(f[k].ft-f[k-1].ft>big){ big=f[k].ft-f[k-1].ft; at=f[k-1].ft; } } if(big>15) out.push({lvl:'warn',t:r.name+' has a '+Math.round(big)+' ft stretch with no tree or shrub (starting about '+Math.round(at)+' ft along). Auto-fill tries to close gaps like this and found no shrub that suits the ground there. Paint a shrub in the middle of it, or re-run Auto-fill after widening the shortlist or turning off the in-stock option.'}); }
     if(n<Math.ceil(0.6*want)) out.push({lvl:'warn',t:r.name+' has '+n+' species in '+Math.round(L)+' ft. Auto-fill defaults to about '+want+' for a row this long ('+rec.dom+' tree, '+rec.mid+' shrub, '+rec.ground+' ground).'}); });
   const known=plants.filter(x=>x.sp.origin||x.sp.northBay!=null); if(known.length){ const nat=known.filter(x=>isNativeSp(x.sp)).length, pct=Math.round(100*nat/known.length); const unk=plants.length-known.length;
     if(pct<80) out.push({lvl:'warn',t:pct+'% of the plants are California natives. NRCS requires at least 80%, though up to 5% may be species you grow for your own fruit, nuts or berries.'+(unk?' ('+unk+' plants have no native status recorded.)':'')}); }
@@ -4314,6 +4386,16 @@ function dedupeGroups(h){ const notes=[]; const cnt={}; h.rows.forEach(r=>r.plan
    MAX_VARIETIES of them instead of all being one. With only-in-stock on, each variety gets no more than the nursery has left after the ranch's other hedgerows; otherwise the
    groups' plants are shared out evenly among the listed varieties. Plants are interleaved along the row. A variety you excluded, a coastal-only one, and one that does not suit
    the row are never used. Skipped when some plants are yours (Auto-fill does not rearrange those). Returns the notes for the log. */
+/* Every species Auto-fill passes over on purpose, grouped by the reason, best match first, so a species with a high match that is missing from the plan is explained. */
+function leftOutNotes(h){ let tot={}; try{ shortlist().forEach(x=>{ tot[x.sp.id]=x.total; }); }catch(e){} const req=new Set(reqIds(h)), ex=new Set(planExcluded(h)), use=R().inStockOnly?ranchUseMap(h.id):null, groups={}, order=[];
+  const add=(why,sp)=>{ if(!groups[why]){ groups[why]=[]; order.push(why); } groups[why].push(sp); };
+  S.species.forEach(sp=>{ if(req.has(sp.id)) return; let why='';
+    if(ex.has(sp.id)) why='unchecked by you for this hedgerow';
+    else if(coastalSkipped(h,sp)) why='coastal only, and this site is inland';
+    else { const g=gateSkipped(h,sp); if(g) why=g; else if(R().inStockOnly&&!stockNow(sp)) why='not in stock (in-stock-only is on)'; else if(R().inStockOnly&&stockLeft(sp,use)<=0) why='all the stock is used by other hedgerows (in-stock-only is on)'; }
+    if(why) add(why,sp); });
+  const rank=sp=>tot[sp.id]==null?-1:tot[sp.id];
+  return order.map(w=>{ const L=groups[w].slice().sort((a,b)=>rank(b)-rank(a)||a.common.localeCompare(b.common)); return 'Left out, '+w+' ('+L.length+'): '+L.map(sp=>sp.common+(tot[sp.id]!=null?' '+Math.round(tot[sp.id]*100)+'%':'')).join(', ')+'.'; }); }
 const MAX_VARIETIES=4;
 function varGroup(sp){ const w=baseSci(sp).split(' ').slice(0,2); return (w.length===2&&/^[a-z-]+$/.test(w[0])&&/^[a-z-]+$/.test(w[1]))?w.join(' '):''; }
 function spreadVarieties(h){ const notes=[]; const cnt={}; h.rows.forEach(r=>r.plants.forEach(p=>{ cnt[p.sp]=(cnt[p.sp]||0)+1; })); const groups={};
@@ -4458,7 +4540,8 @@ function layoutRow(h,i,fixed){ const r=h.rows[i]; const L=rowLenFt(h,i); const c
      frequently have no sourced spacingFt at all, so this isn't a rare edge case. */
   const spacingOf0=id=>{ const c=comp.find(x=>x.sp===id); const sp=SP(id); let b=(c&&c.spacing)||(sp&&sp.spacingFt)||10; if(isSpreader(sp)&&!(c&&c.spacingSet)) b=Math.max(b,2*sp.rad); else if(dm<1&&!(c&&c.spacingSet)&&c&&c.role!=='dom'&&c.role!=='vine'&&!(sp&&sp.story==='over')&&!(r.fillGround&&c.role==='mid')) b*=dm; if(sp&&sp.story==='over'&&!(c&&c.spacingSet)) b/=treeMult(r); return b; }; /* a spacing you typed is used as typed */
   const prof=rowMoistureProfile(h,i,5); const wetAt=ft=>{ let b=prof[0]; for(const p of prof){ if(Math.abs(p.ft-ft)<Math.abs(b.ft-ft)) b=p; } return b.wet; }; const anyInfo=prof.some(p=>p.wet!=null); const suits=(ft,sp)=>{ if(!anyInfo) return true; const w=wetAt(ft); if(w==null) return true; if(sp.moisture==='wet') return w>=0.48; if(sp.moisture==='dry') return w<=0.6; if(needsGround(sp,h.rows[i].regime)) return w>=GROUND_WET; return true; };
-  const free=(ft,sp)=>ft>=0&&ft<=L&&suits(ft,sp)&&plants.every(p=>{ const d=Math.abs(p.ft-ft); const q=SP(p.sp); if(d<minGap) return false; if(q&&q.id===sp.id&&d<spacingOf0(sp.id)*0.9) return false; if(q&&q.allelo&&d<q.allelo) return false; if(sp.allelo&&d<sp.allelo) return false; if(+r.domMinFt>0&&sp.story==='over'&&q&&q.story==='over'&&d<+r.domMinFt) return false; /* trees kept at least this far apart, whichever step places them */
+  const gateR=gateRangesFt(h,i), inGate=ft=>gateR.some(x=>ft>x[0]&&ft<x[1]);
+  const free=(ft,sp)=>ft>=0&&ft<=L&&!inGate(ft)&&suits(ft,sp)&&plants.every(p=>{ const d=Math.abs(p.ft-ft); const q=SP(p.sp); if(d<minGap) return false; if(q&&q.id===sp.id&&d<spacingOf0(sp.id)*0.9) return false; if(q&&q.allelo&&d<q.allelo) return false; if(sp.allelo&&d<sp.allelo) return false; if(+r.domMinFt>0&&sp.story==='over'&&q&&q.story==='over'&&d<+r.domMinFt) return false; /* trees kept at least this far apart, whichever step places them */
     if(keptSet.size&&q&&q.story===sp.story&&(sp.story==='over'||sp.story==='mid')&&d<k*(sp.rad+q.rad)/2) return false; return true; });
   const put=(ft,sp)=>{ ft=Math.round(ft*2)/2; for(const dx of [0,1,-1,2,-2,3,-3]){ if(free(ft+dx,sp)){ plants.push({sp:sp.id,ft:ft+dx}); return true; } } return false; };
   const spacingOf=spacingOf0;
@@ -4500,13 +4583,17 @@ function layoutRow(h,i,fixed){ const r=h.rows[i]; const L=rowLenFt(h,i); const c
      does not suit it) or spacing was widened, a bare stretch can open. Any gap over 14 ft between woody plants gets a shrub at its centre:
      first from the shrubs already chosen for this row, then from other Shortlist shrubs that suit it. */
 
-  { const woodyOf=()=>plants.filter(p=>{ const q=SP(p.sp); return q&&(q.story==='over'||q.story==='mid'); }).map(p=>p.ft).sort((a,b)=>a-b); const skip=new Set(); let extra=null;
-    for(let it=0;it<40;it++){ const f=woodyOf(); if(f.length<1) break; let big=0,at=-1; for(let q=1;q<f.length;q++){ const g=f[q]-f[q-1]; if(g>big&&g>14&&!skip.has(f[q-1])){ big=g; at=f[q-1]; } } if(at<0) break;
+  { /* A gate gap is not a gap to close: its edges count as woody plants, and the span between them is skipped. */
+    const woodyOf=()=>{ const a=plants.filter(p=>{ const q=SP(p.sp); return q&&(q.story==='over'||q.story==='mid'); }).map(p=>({ft:p.ft,g:-1})); gateR.forEach((x,gi)=>{ a.push({ft:x[0],g:gi},{ft:x[1],g:gi}); }); return a.sort((a,b)=>a.ft-b.ft||a.g-b.g); }; const skip=new Set(); let extra=null;
+    for(let it=0;it<40;it++){ const f=woodyOf(); if(f.length<1) break; let big=0,at=-1; for(let q=1;q<f.length;q++){ if(gateR.some(x=>f[q-1].ft>=x[0]-0.01&&f[q].ft<=x[1]+0.01)) continue; const g=f[q].ft-f[q-1].ft; if(g>big&&g>14&&!skip.has(f[q-1].ft)){ big=g; at=f[q-1].ft; } } if(at<0) break;
       const mid=at+big/2; let done=false;
       const own=comp.filter(c=>(c.role==='mid'||c.role==='dom')&&!seeded.has(c.sp)&&!c.count).map(c=>SP(c.sp)).filter(sp=>sp&&!sp.allelo).sort((a,b)=>a.rad-b.rad);
       for(const sp of own){ if(gate(sp,mid)&&(put(mid,sp)||putClearing(mid,sp))){ done=true; break; } }
       if(!done){ if(!extra){ const mo=rowMoistures(h)[i], mok=moistureGate(h,i,mo), gok=groundGate(h,i,mo), sok=stationGate(h,i,r.regime), exs=fillBlocked(h), inC=new Set(comp.map(c=>c.sp)); extra=candidatePool(h).filter(sp=>sp.story==='mid'&&!sp.allelo&&!exs.has(sp.id)&&!inC.has(sp.id)&&regimeEligible(sp,r.regime,mok,gok)&&mok(sp)&&sok(sp)).map(sp=>({sp,f:fitForRow(sp,h,i,mo,r.regime)})).sort((a,b)=>(b.f?b.f.score:0.5)-(a.f?a.f.score:0.5)).map(x=>x.sp); }
         for(const sp of extra){ if(gate(sp,mid)&&(put(mid,sp)||putClearing(mid,sp))){ if(!r.comp.some(c=>c.sp===sp.id)) r.comp.push({sp:sp.id,role:'mid'}); done=true; break; } } }
+      if(!done){ /* last resort: the shrub that suits this spot best, even if its site fit is below the usual bar (still must pass the moisture and soil gates) */
+        const mo=rowMoistures(h)[i], mok=moistureGate(h,i,mo), sok=stationGate(h,i,r.regime), exs=fillBlocked(h); const cand=candidatePool(h).filter(sp=>sp.story==='mid'&&!sp.allelo&&!exs.has(sp.id)&&mok(sp)&&sok(sp)&&shadedAt(sp,mid)).map(sp=>({sp,f:fitAtStation(sp,h,i,mid,r.regime)})).sort((a,b)=>(b.f?b.f.score:0.5)-(a.f?a.f.score:0.5));
+        for(const x of cand){ if(put(mid,x.sp)||putClearing(mid,x.sp)){ if(!r.comp.some(c=>c.sp===x.sp.id)) r.comp.push({sp:x.sp.id,role:'mid'}); done=true; break; } } }
       if(!done) skip.add(at); } }
   plants.sort((a,b)=>a.ft-b.ft); r.plants=plants; return plants.length; }
 /* Row gaps you type in the Rows tab are yours: h.gapSet[i] marks them, and Auto-fill and repair leave them alone. Only gaps you have not set are
@@ -4562,9 +4649,10 @@ function populateHedge(h){ h.accepted=[]; const n=h.rows.length; const moist=row
   if(R().inStockOnly){ const reqS=new Set(reqIds(h)); shopLines(h).filter(l=>shortOnStock(l)&&!reqS.has(l.id)).forEach(l0=>{ const l=shopLines(h).find(x=>x.id===l0.id); if(!l||!shortOnStock(l)) return;
       /* Use what the nursery has of it, and give only the part it cannot supply to the best in-stock species that suits the ground (a layer-mate not already in the row). If none suits, take that part out (non-trees) so the plan is never longer than the stock. */
       const here=h.rows.reduce((a,r)=>a+r.plants.filter(p=>p.sp===l.id).length,0), k=Math.min(shortBy(l),here); if(k<=0) return; const stock=Math.max(0,l.stock);
+      const altWhy={}; { const alt=altSource(l,altWhy); if(alt){ useAltSource(l.id,alt); fixes.push('Priced '+l.sp.common+' from '+nurseryName(alt.k)+' instead of '+nurseryName(l.nursery)+': '+nurseryName(l.nursery)+' has only '+stock+' in stock and the plan needs '+l.rn+', and '+nurseryName(alt.k)+' has '+alt.stock+' in a '+containerLabel(alt.key)+' at $'+fmtMoney(alt.price)+(alt.r<1/3?' (a much smaller pot than the planned '+containerLabel(l.key)+')':alt.r>3?' (a much bigger pot than the planned '+containerLabel(l.key)+')':'')+'.'+(altWhy.chosen?' This replaces the nursery set for it in the Cost tab (the Buy from menu under the species); set it back there if you prefer.':' Change it in the Cost tab if you prefer another source.')); return; } }
       const c=swapCandidates(h,l.id,k).find(x=>x.enough&&x.at&&x.sp.tol!=='shade'&&x.fit>=FIT_PREF); /* an automatic swap must suit the ground; a poor fit is reported instead */
       const role=((h.rows.map(r=>(r.comp||[]).find(x=>x.sp===l.id)).find(Boolean))||{}).role;
-      if(c){ const n=swapPartial(h,l.id,k,c.sp.id); fixes.push((n>=here?'Swapped ':'Used '+(here-n)+' '+l.sp.common+' and swapped ')+n+' '+(n>=here?l.sp.common+' ':'')+'for '+c.sp.common+': only '+stock+' '+l.sp.common+' are in stock and the plan needs '+l.rn+' across the ranch.'); }
+      if(c){ const n=swapPartial(h,l.id,k,c.sp.id); fixes.push((n>=here?'Swapped ':'Used '+(here-n)+' '+l.sp.common+' and swapped ')+n+' '+(n>=here?l.sp.common+' ':'')+'for '+c.sp.common+': only '+stock+' '+l.sp.common+' are in stock at '+nurseryName(l.nursery)+' ('+containerLabel(l.key)+') and the plan needs '+l.rn+' across the ranch'+(altWhy.t?'; '+altWhy.t:'')+'.'); }
       else if(role&&role!=='dom'){ const n=trimSpecies(h,l.id,k); fixes.push('Trimmed '+n+' '+l.sp.common+': only '+stock+' are in stock and the plan needs '+l.rn+' across the ranch, and no in-stock substitute fits, so '+n+' fewer than the spacing calls for were planted.'); }
       else fixes.push(l.sp.common+': only '+stock+' in stock and the plan needs '+l.rn+' across the ranch, and no in-stock substitute fits. See the Cost tab.'); }); }
   /* The per-row lines are written from the FINAL rows. They used to be written right after the first layout, before conflict repair,
@@ -4580,7 +4668,7 @@ function populateHedge(h){ h.accepted=[]; const n=h.rows.length; const moist=row
     log.unshift(label+' detected: '+((w[0].src&&w[0].src.name)||(kinds[0]==='creek'?'a creek':'a pond'))+' reaches '+w.map(x=>x.r.name+' ('+Math.round(x.ft)+' ft)').join(', ')+' — see the Plan tab for what changed.'); } if(anyKept){ const kt=keptN.reduce((a,b)=>a+b,0), at=h.rows.reduce((a,r)=>a+r.plants.length,0)-kt; log.unshift('Filled around '+kt+' plants already in '+h.name+': every one kept exactly as placed, '+at+' added.'); }
   { const exs=new Set(planExcluded(h)); h.rows.forEach(r=>{ const cnt={}; r.plants.forEach(p=>{ if(exs.has(p.sp)) cnt[p.sp]=(cnt[p.sp]||0)+1; }); const t=Object.keys(cnt).map(id=>cnt[id]+' '+((SP(id)||{}).common||id)); if(t.length) log.push(r.name+': '+t.join(', ')+' you excluded '+(t.length===1&&cnt[Object.keys(cnt)[0]]===1?'is':'are')+' still planted, because Auto-fill never removes plants that are already there. Use Remove them in the Plants tab list, or Erase.'); }); }
   fin.forEach(({i})=>{ const r=h.rows[i]; const ns=r.comp.filter(c=>c.noShade&&r.plants.some(p=>p.sp===c.sp)).map(c=>(SP(c.sp)||{}).common).filter(Boolean); if(ns.length) poorNotes.push(r.name+': '+ns.join(', ')+(ns.length===1?' needs':' need')+' shade, and this row has no tall plant to shade '+(ns.length===1?'it':'them')+' yet, so '+(ns.length===1?'it is':'they are')+' in full sun for the first years. Used only because nothing else suited the row; expect some scorch and losses, or exclude '+(ns.length===1?'it':'them')+' for this hedgerow.'); });
-  h.autoLog=log.filter(x=>x!=='').concat(whyNotes,fixes,poorNotes,reqNotes,diversityCheck(h).filter(x=>x.lvl==='warn').map(x=>'Check: '+x.t)); if(R().inStockOnly) h.autoLog.unshift('Only species in stock now were used ('+S.species.filter(stockNow).length+' of '+S.species.length+' in the library), so diversity warnings below may come from limited stock. Turn the in-stock option off to see the full range.'); h.autoSig=plantSig(h); return h.autoLog; }
+  h.autoLog=log.filter(x=>x!=='').concat(whyNotes,fixes,poorNotes,reqNotes,leftOutNotes(h),diversityCheck(h).filter(x=>x.lvl==='warn').map(x=>'Check: '+x.t)); if(R().inStockOnly) h.autoLog.unshift('Only species in stock now were used ('+S.species.filter(stockNow).length+' of '+S.species.length+' in the library), so diversity warnings below may come from limited stock. Turn the in-stock option off to see the full range.'); h.autoSig=plantSig(h); return h.autoLog; }
 /* poolOnly: restrict to the Shortlist. Auto-fill's repair pass uses it so a swap never brings in a species the list does not show;
    the swap dialog does not, so you can still look beyond the list by hand. */
 function substitutes(h,i,spId,poolOnly){ const r=h.rows[i]; const pl=poolOnly?new Set(candidatePool(h).map(x=>x.id)):null; const sp=SP(spId); if(!sp) return []; const moist=rowMoistures(h)[i]; const inRow=new Set((r.comp||[]).map(c=>c.sp));
@@ -4818,6 +4906,7 @@ function renderRows(){ const h=curHedge(); const r=R(); let html='';
       <label style="margin:4px 0 0" title="How many trees go in this row. Standard spaces them by crown size and the hedgerow's canopy setting. Fewer leaves more sun for the hedge plants under them; more gives faster, denser canopy. You are shown the change before it applies.">Tree density</label><select onclick="event.stopPropagation()" onchange="treeFillChange(${i},this.value)">${Object.keys(TREEFILL).map(k=>`<option value="${k}"${(r0.treeFill||'standard')===k?' selected':''}>${TREEFILL[k].label}</option>`).join('')}</select>
     </div>`; }).join('');
   html+=stockToggleHtml();
+  html+=gateHtml();
   html+=`<div class="row" style="margin-top:8px"><button class="small primary" onclick="doPopulate()" title="${h.rows.some(r=>r.plants.length)?'Adds species around the plants already here. Nothing you have placed is moved, replaced or removed, and a species already here is not added again. To start over, Clear plants first.':'Fills the hedgerow from your goals and the ground.'}">${h.rows.some(r=>r.plants.length)?'Fill in around plants':'Auto-fill from goals'}</button>
     <button class="small" onclick="commit('Clear all plants',()=>curHedge().rows.forEach(r=>r.plants=[]));drawAll();renderPanels();saveSoon()">Clear plants</button></div>`
     +(h.rows.some(r=>r.plants.length)?`<p class="small mute" style="margin:4px 0 0">Auto-fill works around the plants already here: it keeps every one where it is and won't add more of a species you've placed. If there's nothing left to add, “Why it filled this way” says why. To redo a row from scratch, Clear plants first.</p>`:'');
@@ -4881,7 +4970,10 @@ function nodesHtml(sol){ const nodes=R().water.nodes;
   const groups=[['Tanks',['tank']],['Pumps',['pump']],['Solar panels',['panel']],['Sources',['well','pond']],['Valves',['valve','reg','outlet']]];
   const known=groups.reduce((a,g)=>a.concat(g[1]),[]), other=nodes.filter(n=>!known.includes(n.kind));
   if(other.length) groups.push(['Other',other.map(n=>n.kind)]);
-  return groups.map(g=>{ const ns=nodes.filter(n=>g[1].includes(n.kind)); return ns.length?`<h2>${g[0]}</h2>`+nodeCardsHtml(ns,sol):''; }).join(''); }
+  /* A tank's pressure pump is a setting on the tank, not a node, so it is listed here as its own card in the Pumps group; clicking it opens the tank. */
+  const pressTanks=nodes.filter(n=>n.kind==='tank'&&(n.supply==='pumped'||nodes.some(p=>p.kind==='panel'&&p.powers===n.id))&&pumpOf(n).on).sort(byNameNat);
+  const pressHtml=pressTanks.map(n=>{ const sel=n.id===S.sel.wnode; return `<div class="card${sel?' sel':''}"><div style="cursor:pointer" onclick="selWnode('${n.id}')"><span class="small mute">\u25B8 </span><b>${esc(n.name)} pressure pump</b><span class="small mute"> \u00B7 Pressure pump (set on the tank)</span></div></div>`; }).join('');
+  return groups.map(g=>{ const ns=nodes.filter(n=>g[1].includes(n.kind)), extra=g[0]==='Pumps'?pressHtml:''; return ns.length||extra?`<h2>${g[0]}</h2>`+(ns.length?nodeCardsHtml(ns,sol):'')+extra:''; }).join(''); }
 function nodeCardsHtml(nodes,sol){
   return nodes.slice().sort(byNameNat).map(n=>{ const sel=n.id===S.sel.wnode;
     return `<div class="card${sel?' sel':''}"><div style="cursor:pointer" onclick="selWnode('${n.id}')"><span class="small mute">${sel?'\u25BE':'\u25B8'} </span><b>${esc(n.name)}</b><span class="small mute"> \u00B7 ${esc((WKINDS[n.kind]||{}).label||n.kind)}${n.elevFt!=null?' \u00B7 '+n.elevFt.toFixed(0)+' ft':''}</span></div>${sel?nodeEditorHtml(n,sol):''}</div>`; }).join(''); }
@@ -5658,6 +5750,7 @@ function isVarietyEntry(sp){ if(!sp||!/\s[-\u2013]\s/.test(String(sp.common||'')
 /* The Watershed entry for a species: the one it was added from, else the same scientific name, else the same genus and species when
    Watershed lists just one such plant; of several (prostrate and shrub coyote brush), the plain one without a variety or cultivar. */
 function wsTaxonFor(sp){ if(!sp) return null; const d=wsData(); if(sp.wsTaxon&&d.exact.get(String(sp.wsTaxon).toLowerCase())) return d.exact.get(String(sp.wsTaxon).toLowerCase());
+  if(/['‘’"]/.test(String(sp.sci||''))){ const x0=d.exact.get(String(sp.sci||'').toLowerCase()); if(x0) return x0; } /* likewise a named cultivar */
   if(isVarietyEntry(sp)) return null;
   const x=d.exact.get(String(sp.sci||'').toLowerCase()); if(x) return x; const b=wsBinomial(sp.sci); const c=d.bin.get(b); if(!b||!c) return null; { const epi=(String(sp.sci||'').match(/['‘’"]([^'‘’"]+)['‘’"]/)||[])[1]; if(epi){ const m=c.filter(t=>String(t.sci||'').toLowerCase().includes(epi.toLowerCase())); return m.length===1?m[0]:null; } } /* a cultivar ('Red Velvet') is matched only to a listing that names it, never to the plain species' stock */ if(c.length===1) return c[0];
   const plain=c.filter(t=>!/\(|'|\b(?:var|ssp)\./.test(t.sci)); if(plain.length===1) return plain[0]; const sh=c.filter(t=>/\(shrub\)/i.test(t.sci)); return sh.length===1?sh[0]:null; }
@@ -5676,17 +5769,36 @@ function nurseryAsOf(sp){ const k=buyFromOf(sp); return k==='ws'?wsData().asOf:(
 function setBuyFrom(id,v){ R().buyFrom=R().buyFrom||{}; R().buyFrom[id]=v; saveSoon(); renderShop(); }
 function setBuyFromAll(v){ const h=curHedge(); if(!h) return; R().buyFrom=R().buyFrom||{}; let n=0; const f=v==='ws'?wsTaxonFor:utTaxonFor; catalog(h).forEach(c=>{ if(v==='cfn'){ delete R().buyFrom[c.sp.id]; n++; } else if(f(c.sp)){ R().buyFrom[c.sp.id]=v; n++; } });
   saveSoon(); renderShop(); UI.toast(v!=='cfn'?n+' species now priced from '+nurseryName(v):'Back to the default nursery for '+n+' species'); }
-async function wsUpdateDialog(){ const v=await UI.open('Update the Watershed list',`<p class="small">Open <a href="https://www.watershednursery.com/one-page-inventory-list/" target="_blank" rel="noopener">the one-page inventory list</a>, select the whole table, copy it, and paste it here. The nursery updates it on the 1st of each month. This replaces the list the app has now (${esc(fmtAsOf(wsData().asOf))}).</p><textarea id="wsPaste" rows="9" style="width:100%" placeholder="Species\tCommon Name\tLifeform\tContainer\tQty\tPrice\tSource County\tNotes"></textarea><label>List date (month)</label><input type="month" id="wsMonth" value="${esc(new Date().toISOString().slice(0,7))}">`,[{label:'Cancel',value:null},{label:'Use this list',primary:true,value:'ok'}],'#wsPaste');
+/* Fills a nursery list's paste box from the Worker, which reads the nursery's own page or published sheet. src is 'ws' or 'ut'. */
+async function fetchNurseryList(src){ const ta=document.getElementById(src+'Paste'), mo=document.getElementById(src+'Month'), st=document.getElementById(src+'Fetch'); if(!ta||!st) return; st.textContent='Fetching…';
+  try{ const r=await fetch(CLOUD_SYNC_BASE+'/nursery-list?src='+(src==='ws'?'ws':'utf')); const t=await r.text(); if(!r.ok) throw new Error(t.slice(0,200)||('HTTP '+r.status)); const d=(src==='ws'?wsParse:utParse)(t); if(!d.taxa.length) throw new Error('nothing in it could be read as a plant list');
+    ta.value=t; if(d.asOf&&mo) mo.value=d.asOf; st.textContent='Fetched '+d.taxa.length+(src==='ws'?' species':' plants')+(d.asOf?', list date '+fmtAsOf(d.asOf):'')+'. Press Use this list.'; }
+  catch(e){ st.textContent='Could not fetch it ('+String((e&&e.message)||e).slice(0,160)+'). Paste it instead.'; } }
+/* The add dialogs' button: fetch the nursery's current list through the Worker and use it right away; if that fails, say why and open the paste dialog. */
+async function fetchNurseryListQuiet(src){ const ws=src==='ws', name=ws?'Watershed':'Urban Tree Farm';
+  try{ const r=await fetch(CLOUD_SYNC_BASE+'/nursery-list?src='+(ws?'ws':'utf')); const t=await r.text(); if(!r.ok) throw new Error(t.slice(0,200)||('HTTP '+r.status)); const d=(ws?wsParse:utParse)(t);
+    if(d.taxa.length<(ws?10:50)) throw new Error('only '+d.taxa.length+' could be read from it'); const mo=new Date().toISOString().slice(0,7);
+    if(ws){ R().wsRaw=t; R().wsAsOf=d.asOf||mo; _ws=null; } else { R().utRaw=t; R().utAsOf=d.asOf||mo; _ut=null; } saveSoon(); renderShop();
+    return {ok:true,name,n:d.taxa.length,asOf:d.asOf||mo,msg:name+' '+d.taxa.length+(ws?' species, ':' plants, ')+fmtAsOf(d.asOf||mo)}; }
+  catch(e){ return {ok:false,name,msg:name+': '+String((e&&e.message)||e).slice(0,160)}; } }
+async function refreshNurseryList(src){ const ws=src==='ws'; UI.toast('Fetching the '+(ws?'Watershed':'Urban Tree Farm')+' list…'); const r=await fetchNurseryListQuiet(src);
+  if(r.ok){ UI.toast(r.name+' list updated: '+r.msg.slice(r.name.length+1)); return true; }
+  await UI.alert('Could not fetch the list ('+r.msg.slice(r.name.length+2)+'). Paste it instead.'); if(ws) await wsUpdateDialog(); else await utUpdateDialog(); return false; }
+const fetchBtnHtml=src=>`<p class="small"><button class="small" onclick="fetchNurseryList('${src}')">Fetch the current list</button> <span class="mute" id="${src}Fetch"></span></p>`;
+async function wsUpdateDialog(){ const v=await UI.open('Update the Watershed list',`<p class="small">Open <a href="https://www.watershednursery.com/one-page-inventory-list/" target="_blank" rel="noopener">the one-page inventory list</a>, select the whole table, copy it, and paste it here. The nursery updates it on the 1st of each month. This replaces the list the app has now (${esc(fmtAsOf(wsData().asOf))}).</p>${fetchBtnHtml('ws')}<textarea id="wsPaste" rows="9" style="width:100%" placeholder="Species\tCommon Name\tLifeform\tContainer\tQty\tPrice\tSource County\tNotes"></textarea><label>List date (month)</label><input type="month" id="wsMonth" value="${esc(new Date().toISOString().slice(0,7))}">`,[{label:'Cancel',value:null},{label:'Use this list',primary:true,value:'ok'}],'#wsPaste');
   if(v!=='ok') return; const text=document.getElementById('wsPaste').value, mo=document.getElementById('wsMonth').value; const d=wsParse(text);
   if(d.taxa.length<10){ UI.alert('That did not look like the Watershed table: only '+d.taxa.length+' species could be read. Copy the whole table, header row included, and try again.'); return; }
   R().wsRaw=text; R().wsAsOf=d.asOf||mo||null; _ws=null; saveSoon(); renderShop(); UI.toast('Watershed list updated: '+d.taxa.length+' species'); }
 /* Adds every species Watershed lists that the library does not have, with only what the list gives: name, scientific name, layer,
    climbing habit and sizes. They are drafts: bloom, water, size and the rest have to be filled in before Auto-fill can use them well. */
-async function wsAddMissing(){ if(!canEditSpecies()) return; const d=wsData(); const miss=d.taxa.filter(t=>!S.species.some(sp=>wsTaxonFor(sp)===t));
-  if(!miss.length){ UI.toast('Every species Watershed lists is already in the library'); return; }
-  const v=await UI.open('Add Watershed species',`<p class="small">Watershed lists ${d.taxa.length} species; ${d.taxa.length-miss.length} are already in your library (and now show Watershed prices and stock on the Cost tab). Add the other ${miss.length}?</p><p class="small mute">They are added as drafts with only the name, scientific name, layer, whether they climb, and the container sizes and prices. Their size, bloom, water and spacing are blank. Fill those in on the Species sheet before relying on them: until then they score low and Auto-fill rarely picks them.</p>`,[{label:'Cancel',value:null},{label:'Add '+miss.length+' species',primary:true,value:'ok'}]);
+async function wsAddMissing(){ if(!canEditSpecies()) return; const d=wsData(); const wsNorm=x=>String(x||'').toLowerCase().replace(/\s+/g,' ').trim(); const cap1=x=>String(x||'').charAt(0).toUpperCase()+String(x||'').slice(1); /* Watershed can list one library species twice ("Sidalcea malviflora" and "Sidalcea malviflora Hem's Hybrid seed"); the second is covered by the first, never a new species */
+  const haveWs=t=>((typeof _speciesGridDraft!=='undefined'&&_speciesGridDraft)||[]).concat(S.species).some(sp=>wsTaxonFor(sp)===t||wsNorm(sp.wsTaxon)===wsNorm(t.sci)||wsNorm(sp.sci)===wsNorm(t.sci))||!!findExistingSpecies({botanicalName:t.sci,commonName:cap1(t.common)},null); /* a species already added from this list is never offered again, even if its prices fail to link */
+  const miss=d.taxa.filter(t=>!haveWs(t));
+  if(!miss.length){ const v0=await UI.open('Add Watershed species','<p class="small">Every species Watershed lists is already in the library. If the nursery has posted a newer list, update it first.</p>',[{label:'Close',value:null},{label:'Fetch latest list',primary:true,value:'update'}]); if(v0==='update'){ await refreshNurseryList('ws'); return wsAddMissing(); } return; }
+  const v=await UI.open('Add Watershed species',`<p class="small">Watershed lists ${d.taxa.length} species; ${d.taxa.length-miss.length} are already in your library (and now show Watershed prices and stock on the Cost tab). Add the other ${miss.length}?</p><p class="small mute">They are added as drafts with only the name, scientific name, layer, whether they climb, and the container sizes and prices. Their size, bloom, water and spacing are blank. Fill those in on the Species sheet before relying on them: until then they score low and Auto-fill rarely picks them.</p>`,[{label:'Cancel',value:null},{label:'Fetch latest list',value:'update'},{label:'Add '+miss.length+' species',primary:true,value:'ok'}]);
+  if(v==='update'){ await refreshNurseryList('ws'); return wsAddMissing(); }
   if(v!=='ok') return; const added=[], ids=new Set(S.species.map(x=>x.id));
-  commit('Add '+miss.length+' Watershed species',()=>{ miss.forEach(t=>{ const life=String(t.life||'').toLowerCase(), vine=/^(lonicera|vitis|clematis|calystegia|aristolochia)\b/i.test(t.sci);
+  commit('Add '+miss.length+' Watershed species',()=>{ miss.forEach(t=>{ if(haveWs(t)) return; const life=String(t.life||'').toLowerCase(), vine=/^(lonicera|vitis|clematis|calystegia|aristolochia)\b/i.test(t.sci);
       const e=draftFromJSON({common:t.common.charAt(0).toUpperCase()+t.common.slice(1),sci:t.sci,story:vine?'mid':(life==='tree'?'over':(/shrub/.test(life)?'mid':'ground')),vine:vine||undefined,wsTaxon:t.sci,
         notes:'Added from the Watershed Nursery list ('+t.life+'). Only the name, layer and container sizes are filled in.'});
       if(S.species.some(x=>x.id===e.id&&x.sci!==e.sci)||ids.has(e.id)){ let n=2; const b=e.id; while(ids.has(b+n)) n++; e.id=b+n; } if(ids.has(e.id)&&S.species.some(x=>x.id===e.id)) return; ids.add(e.id); S.species.push(e); added.push(e); }); });
@@ -7287,13 +7399,14 @@ function utData(){ const raw=R().utRaw||UT_RAW; if(_ut&&_ut.raw===raw) return _u
    'Elk Blue' never stands in for the plain species), else for a two-word name the plain entries of that species (MULTI, STD and natural
    forms of one oak are totalled together). */
 function utTaxonFor(sp){ if(!sp) return null; const d=utData(); if(sp.utTaxon){ const t0=d.exact.get(utNorm(sp.utTaxon)); if(t0) return t0; }
+  { const n0=utNorm(sp.sci); if(n0.split(' ').length>=3){ const x0=d.exact.get(n0); if(x0) return x0; } } /* a cultivar named in full ("Eriophyllum lanatum 'Siskiyou'") matches the listing that names it, even when its common name reads as a variety */
   if(isVarietyEntry(sp)) return null;
   const n=utNorm(sp.sci); if(!n) return null; const x=d.exact.get(n); if(x) return x; const tk=n.split(' '); if(tk.length!==2) return null;
   if(d.merged.has(n)) return d.merged.get(n); const c=(d.bin.get(n)||[]).filter(t=>t.norm.split(' ').slice(2).every(w=>UT_PLAIN.has(w))); let r=null;
   if(c.length===1) r=c[0]; else if(c.length>1) r={name:c[0].name,norm:n,common:c[0].common,rows:[].concat(...c.map(t=>t.rows)),members:c}; d.merged.set(n,r); return r; }
 function utContainers(sp){ const t=utTaxonFor(sp); if(!t) return []; const m=new Map(); t.rows.forEach(r=>{ const e=m.get(r.key); if(!e) m.set(r.key,{container:r.key,price:r.price,stock:r.qty}); else{ e.price=Math.min(e.price,r.price); e.stock+=r.qty; } });
   return [...m.values()].sort((a,b)=>orderIdx(a.container)-orderIdx(b.container)); }
-async function utUpdateDialog(){ const v=await UI.open('Update the Urban Tree Farm list',`<p class="small">Open <a href="https://www.urbantreefarm.com/current-inventory/" target="_blank" rel="noopener">the current inventory</a> (the "Complete availability" sheet), click in the sheet, select all, copy, and paste it here. Or paste the text of a CSV you downloaded from it. The nursery posts a new list weekly and says it is approximate, so confirm stock with them. This replaces the list the app has now (${esc(fmtAsOf(utData().asOf))}).</p><textarea id="utPaste" rows="9" style="width:100%" placeholder="FIRST DESCRIPTION\tSECOND DESCRIPTION\tITEM SIZE\tQUANTITY\tPRICE\tLOCATION"></textarea><label>List date (month)</label><input type="month" id="utMonth" value="${esc(new Date().toISOString().slice(0,7))}">`,[{label:'Cancel',value:null},{label:'Use this list',primary:true,value:'ok'}],'#utPaste');
+async function utUpdateDialog(){ const v=await UI.open('Update the Urban Tree Farm list',`<p class="small">Open <a href="https://www.urbantreefarm.com/current-inventory/" target="_blank" rel="noopener">the current inventory</a> (the "Complete availability" sheet), click in the sheet, select all, copy, and paste it here. Or paste the text of a CSV you downloaded from it. The nursery posts a new list weekly and says it is approximate, so confirm stock with them. This replaces the list the app has now (${esc(fmtAsOf(utData().asOf))}).</p>${fetchBtnHtml('ut')}<textarea id="utPaste" rows="9" style="width:100%" placeholder="FIRST DESCRIPTION\tSECOND DESCRIPTION\tITEM SIZE\tQUANTITY\tPRICE\tLOCATION"></textarea><label>List date (month)</label><input type="month" id="utMonth" value="${esc(new Date().toISOString().slice(0,7))}">`,[{label:'Cancel',value:null},{label:'Use this list',primary:true,value:'ok'}],'#utPaste');
   if(v!=='ok') return; const text=document.getElementById('utPaste').value, mo=document.getElementById('utMonth').value; const d=utParse(text);
   if(d.taxa.length<50){ UI.alert('That did not look like the Urban Tree Farm list: only '+d.taxa.length+' plants could be read. Copy the whole sheet, header row included, and try again.'); return; }
   R().utRaw=text; R().utAsOf=d.asOf||mo||null; _ut=null; saveSoon(); renderShop(); UI.toast('Urban Tree Farm list updated: '+d.taxa.length+' plants'); }
@@ -7325,8 +7438,9 @@ function utLinkPick(i,spId){ const t=(window._utC||[])[i]; if(!t) return; const 
 async function utAddDialog(){ if(!canEditSpecies()) return; const d=utData(); const done=new Set(); S.species.forEach(sp=>{ const t=utTaxonFor(sp); if(t) (t.members||[t]).forEach(m=>done.add(m.norm)); });
   window._utDone=done; window._utN=0; window._utC=d.taxa.slice().sort((a,b)=>(a.common||a.name).localeCompare(b.common||b.name,undefined,{sensitivity:'base'}));
   const body=`<p class="small">Urban Tree Farm (Fulton) list of ${esc(fmtAsOf(d.asOf))}. <b>Add as new</b> makes a draft library entry: only the name, a layer guessed from its pot sizes, and the sizes and prices are filled in, so fill in size, bloom and water on the Species sheet before relying on it. Where the genus matches a species you already have, <b>Price … from this</b> keeps your entry and just adds this selection as a place to buy it. The dialog stays open so you can do several. Counts are per size and approximate.</p><div class="row"><input id="utQ" placeholder="Search by name…" oninput="utAddPaint()" style="flex:1"><select id="utF" onchange="utAddPaint()"><option value="all">All plants</option><option value="nat">Name says CA, California or native</option><option value="gen">Genus already in your library</option></select></div><p class="small" id="utMsg" style="color:#2F6B3A;min-height:1.2em"></p><div id="utList" style="max-height:45vh;overflow:auto">${utAddRowsHtml()}</div>`;
-  await UI.open('Add Urban Tree Farm plants',body,[{label:'Done',primary:true,value:'done'}],'#utQ');
-  if(window._utN){ try{ sortSpeciesGrid(_sgSortPath||'common'); paintSpeciesGrid(); }catch(e){} await pushSharedSpecies(); drawAll(); renderPanels(); renderShop(); UI.toast(window._utN+' change'+(window._utN===1?'':'s')+' from the Urban Tree Farm list.'); } }
+  const uv=await UI.open('Add Urban Tree Farm plants',body,[{label:'Fetch latest list',value:'update'},{label:'Done',primary:true,value:'done'}],'#utQ');
+  if(window._utN){ try{ sortSpeciesGrid(_sgSortPath||'common'); paintSpeciesGrid(); }catch(e){} await pushSharedSpecies(); drawAll(); renderPanels(); renderShop(); UI.toast(window._utN+' change'+(window._utN===1?'':'s')+' from the Urban Tree Farm list.'); }
+  if(uv==='update'){ await refreshNurseryList('ut'); return utAddDialog(); } }
 function containerVolumes(){ return CONTAINER_ORDER.filter(k=>CONTAINER_INFO[k].vol&&k.indexOf('~')<0).map(k=>containerLabel(k)+' = '+CONTAINER_INFO[k].vol+' gal'+(CONTAINER_INFO[k].approx?' (estimate)':'')).join(', '); }
 function containerCuft(k){ if(CONTAINER_INFO[k]) return CONTAINER_INFO[k].cuft; const g=/^(\d+)g$/.exec(k||''); return g?+g[1]*0.24+0.05:0.3; }
 function lossMult(k){ const o=R().lossMult; if(o&&o[k]!=null&&o[k]!=='') return +o[k]; return CONTAINER_INFO[k]?CONTAINER_INFO[k].loss:1; }
@@ -7578,6 +7692,15 @@ function shopLines(h){ const dem=ranchDemand(); return catalog(h).map(c=>{ const
 function fmtMoney(v){ v=+v||0; return v.toLocaleString(undefined,{minimumFractionDigits:Number.isInteger(v)?0:2,maximumFractionDigits:2}); }
 function eachTip(l){ return l.src==='nursery'?nurseryName(l.nursery)+' price for a '+l.sizeLabel+(l.asOf?', '+fmtAsOf(l.asOf):''):'Generic estimate for a '+l.sizeLabel+' plant. The nursery is not listing this species in that size.'; }
 function lossTip(l){ return l.loss==null?'No expected loss is recorded for this species.':l.sp.risk+'% expected loss by year 3 for this species, x '+lossMult(l.key)+' for a '+l.sizeLabel+' container (an assumption you can change below).'; }
+/* A species short at the nursery it is priced from may be plentiful at another. Looks for the nursery and pot size (nearest in volume to the current one, within a factor of 3) with enough for the whole ranch's need, unless you chose the nursery yourself. */
+function altSource(l,why){ const W=why||{}; W.chosen=!!(R().buyFrom||{})[l.id]; /* a nursery picked by hand is overridden only while Auto-fill is limited to in-stock species, and the log says so */
+  const cur=buyFromOf(l.sp), need=l.rn||l.n, vol=k=>((CONTAINER_INFO[k]||{}).vol)||0.6, v0=vol(l.key), out=[], seen=[];
+  ['cfn','ws','utf'].forEach(k=>{ if(k===cur) return; if(k==='ws'&&!wsTaxonFor(l.sp)) return; if(k==='utf'&&!utTaxonFor(l.sp)) return; if(k==='cfn'&&!cfnHas(l.sp)) return; const L=spAllContainers(l.sp,k); if(!Array.isArray(L)) return;
+    L.forEach(c=>{ if(!(c.price>0)) return; seen.push(nurseryName(k)+' '+containerLabel(c.container)+' ('+(c.stock==null?'?':c.stock)+')'); if(c.stock!=null&&c.stock>=need){ const r=vol(c.container)/v0; out.push({k,key:c.container,price:c.price,stock:c.stock,r,d:Math.abs(Math.log(r))}); } }); });
+  /* Pots up to 3x the planned volume (nearest first) before anything bigger; a smaller pot of the same species is fine, a much bigger one is costly. */
+  out.sort((a,b)=>((a.r>3)-(b.r>3))||(a.d-b.d)||(a.price-b.price));
+  if(!out.length) W.t=seen.length?'no other nursery has '+need+' in one size ('+seen.join(', ')+')':'no other nursery lists it with a price'; return out[0]||null; }
+function useAltSource(id,a){ R().buyFrom=R().buyFrom||{}; R().buyFrom[id]=a.k; R().hedgerows.forEach(hh=>{ if(hh.rows.some(r=>r.plants.some(p=>p.sp===id))){ hh.sizes=hh.sizes||{}; hh.sizes[id]=a.key; } }); }
 function shortOnStock(l){ return !l.have&&l.stock!=null&&(l.rn||l.n)>l.stock; } /* judged on the whole ranch's need at this size */
 function shortBy(l){ return shortOnStock(l)?Math.max(0,(l.rn||l.n)-Math.max(0,l.stock)):0; }
 function ranchNote(l){ return (l.rn>l.n)?'ranch needs '+l.rn+' ('+l.n+' here)':''; }
@@ -7662,7 +7785,7 @@ async function swapSpeciesEverywhere(spId){ const h=curHedge(), sp=SP(spId); if(
   drawAll(); renderPanels(); renderShop(); }
 /* Where to buy this species: shown when more than one nursery lists it. */
 function buyFromSelectHtml(l){ const o=[['cfn','Cal Flora']]; if(wsTaxonFor(l.sp)) o.push(['ws','Watershed']); if(utTaxonFor(l.sp)) o.push(['utf','Urban Tree Farm']); if(o.length<2) return '';
-  return `<br><select class="small" onchange="setBuyFrom('${l.sp.id}',this.value)" title="Where to buy this species. More than one nursery lists it.">${o.map(([k,n])=>`<option value="${k}"${l.nursery===k?' selected':''}>${n}</option>`).join('')}</select>`; }
+  return `<br><span class="mute small">Buy from </span><select class="small" onchange="setBuyFrom('${l.sp.id}',this.value)" title="Where to buy this species. More than one nursery lists it.">${o.map(([k,n])=>`<option value="${k}"${l.nursery===k?' selected':''}>${n}</option>`).join('')}</select>`; }
 function sizeSelect(l){ return `<select class="small" onchange="setSize('${l.id}',this.value)" title="${esc('The container to plant this species in. Nursery sizes show the price and how many are in stock; the others are generic estimates. Actual pot volumes, from the nursery: '+containerVolumes()+'.')}">`
   +l.options.map(o=>`<option value="${esc(o.key)}"${o.key===l.key?' selected':''}>${esc(containerLabelLong(o.key))} · ${o.src==='nursery'?'$'+fmtMoney(o.unit)+(o.stock!=null?' · '+o.stock+' in stock':''):'~$'+fmtMoney(o.unit)+' est.'}</option>`).join('')+`</select>`; }
 function setSize(id,key){ const h=curHedge(), sp=SP(id); if(!h||!sp) return; commit('Plant '+sp.common+' in '+containerLabel(key),()=>{ h.sizes=h.sizes||{}; h.sizes[id]=key; }); renderShop(); }
@@ -7859,13 +7982,21 @@ function prIrrigHtml(h,ctx){ const C=costState(), W=R().water, ds=irrigDesigns()
     ctx.claimed.set(tk.id,h.name||'Hedgerow'); lines.push(tankLine(tk));
     panelSystems().filter(x=>x.tankId===tk.id&&!x.pump).forEach(x=>prBomLines(x.bom).forEach(l=>lines.push(Object.assign(l,{grp:x.group,spec:x.spec[l.name]||''}))));
     fillsList().filter(f=>f.tank===tk.id).forEach(f=>{ const g='Pump and fill line: '+f.pondName+' to '+f.tankName;
-      prBomLines(fillBomClean(f)).forEach(l=>lines.push(Object.assign(l,{grp:g,spec:(f.spec&&f.spec[l.name])||''})));
-      fillPanels(f).forEach(x=>prBomLines(x.bom).forEach(l=>lines.push(Object.assign(l,{grp:g,spec:x.spec[l.name]||''})))); }); });
+      /* the same pump naming as the supplies sheet: the fill pump is a 12 V pump when the tank's Fill pump type says so (or its panel has a battery), else a solar pump */
+      const fbom=fillBomClean(f), ps=fillPanels(f), ty=tk.fillCfg&&tk.fillCfg.pumpType, is12=ty?ty==='12v':(ps.length&&ps.some(x=>panelHasBattery(x.panel)));
+      prBomLines(fbom).forEach(l=>{ const sp0=(f.spec&&f.spec[l.name])||''; if(l.name==='Solar pump'&&is12) l=prBomLines({'12 V fill pump (pond to tank)':l.qty})[0]; lines.push(Object.assign(l,{grp:g,spec:sp0})); });
+      fillPanels(f).forEach(x=>prBomLines(x.bom).forEach(l=>lines.push(Object.assign(l,{grp:g,spec:x.spec[l.name]||''})))); });
+    /* a pumped tank with its own pressure pump and no panel wired to it still needs that second pump (the supplies sheet lists it) */
+    { const pss=panelSystems(), covered=pss.some(x=>x.target.id===tk.id||(sharedTank(x.panel)&&sharedTank(x.panel).id===tk.id));
+      if(fillOfTank(tk.id)&&tk.supply==='pumped'&&!covered) prBomLines({'12 V pump with pressure switch':1}).forEach(l=>lines.push(Object.assign(l,{grp:'Pumps'}))); } });
   const merged={}; ds.forEach(d=>{ const b=costBomOf(d); Object.keys(b).forEach(k=>{ merged[k]=(merged[k]||0)+(+b[k]||0); }); });
   prBomLines(merged).forEach(l=>lines.push(Object.assign(l,{grp:'Zone equipment, pipe and emitters'})));
   prBomLines(basketBom([h])).forEach(l=>lines.push(Object.assign(l,{grp:'Planting supplies'})));
   prBomLines(fieldSupplyBom([h])).forEach(l=>lines.push(Object.assign(l,{grp:'Planting supplies'})));
   if(ctx.extra){ ctx.extra.filter(l=>(l.hedge&&ctx.ids.has(l.hedge))?l.hedge===h.id:ctx.first===h.id).forEach(l=>lines.push(Object.assign({},l,{grp:'Other project items'}))); }
+  /* All pumps (fill and pressure, solar or 12 V) in one "Pumps" group right after the water source, as on the supplies sheet. */
+  { const isPump=l=>l.name==='Solar pump'||/^12 V (fill )?pump/.test(l.name), pumps=lines.filter(isPump).map(l=>Object.assign(l,{grp:'Pumps'})), rest=lines.filter(l=>!isPump(l)); let at=-1; rest.forEach((l,i)=>{ if(l.grp==='Water source') at=i; });
+    lines.length=0; rest.slice(0,at+1).concat(pumps,rest.slice(at+1)).forEach(l=>lines.push(l)); }
   if(!lines.length) return {total:0,html:`<p class="mute">No irrigation has been designed for this hedgerow yet.</p>`};
   const eq=prEquipHtml(lines); return {total:eq.total,html:eq.html+`<p class="sub">Irrigation equipment total: <b>$${fmtMoney(Math.round(eq.total))}</b>${eq.unp?` · ${eq.unp} item${eq.unp===1?'':'s'} without a price`:''}</p>${notes.map(t=>`<p class="mute">${t}</p>`).join('')}`}; }
 async function projectReportDoc(hs,onStep){ const f0=x=>Number(x).toLocaleString(), C=costState(), L=otherCostLines(); let plantCost=0, plantCount=0, irrCost=0, secs='';

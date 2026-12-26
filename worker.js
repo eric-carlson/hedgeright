@@ -209,7 +209,7 @@ export default {
        which has none, and the browser reports that as a CORS failure with no hint
        of the real problem underneath it. */
     try {
-      return await handle(request, env);
+      return await handle(request, env, ctx);
     } catch (e) {
       return new Response('Internal error: ' + ((e && e.message) || String(e)), {
         status: 500,
@@ -219,7 +219,7 @@ export default {
   },
 };
 
-async function handle(request, env) {
+async function handle(request, env, ctx) {
     const url = new URL(request.url);
 
     if (request.method === 'OPTIONS') {
@@ -256,8 +256,45 @@ async function handle(request, env) {
       if (pageResp.status === 404) return new Response('Page not found at the source', { status: 404, headers: { ...CORS_HEADERS, 'X-Source': 'missing', 'X-Crawl-Delay': String(rob.delay || 0), 'Access-Control-Expose-Headers': 'X-Crawl-Delay, X-Final-Url, X-Source' } });
       if (!pageResp.ok) return new Response('That page returned HTTP ' + pageResp.status, { status: 502, headers: CORS_HEADERS });
       const body = (await pageResp.text()).slice(0, 900000);
-      ctx.waitUntil(cache.put(ck, new Response(body, { headers: { 'Cache-Control': 'public, max-age=3600', 'X-Crawl-Delay': String(rob.delay || 0), 'X-Final-Url': fin.toString() } })));
+      try { ctx.waitUntil(cache.put(ck, new Response(body, { headers: { 'Cache-Control': 'public, max-age=3600', 'X-Crawl-Delay': String(rob.delay || 0), 'X-Final-Url': fin.toString() } }))); } catch (e) { /* caching is best effort */ }
       return new Response(body, { status: 200, headers: { ...CORS_HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Crawl-Delay': String(rob.delay || 0), 'X-Final-Url': fin.toString(), 'Access-Control-Expose-Headers': 'X-Crawl-Delay, X-Final-Url' } });
+    }
+    /* The two nursery availability lists, for anyone: Watershed's one-page inventory table and Urban Tree Farm's published sheet (CSV). Fixed addresses only, not a proxy.
+       The Watershed table is returned as tab-separated rows (what pasting it gives), so the app reads it with the same parser as a paste. Cached for an hour. */
+    if (url.pathname === '/nursery-list') {
+      if (request.method !== 'GET') return new Response('Method not allowed', { status: 405, headers: CORS_HEADERS });
+      const src = url.searchParams.get('src');
+      const WS_URL = 'https://www.watershednursery.com/one-page-inventory-list/';
+      const UT_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQyVJhQrKteq0u1hGu4JRdvUjSidOBcfOWx8U_Ek2J1MvYTdRMH0VCpvZPY5wBW4g/pub?output=csv';
+      if (src !== 'ws' && src !== 'utf') return new Response('src must be ws or utf', { status: 400, headers: CORS_HEADERS });
+      const cache = caches.default, ck = new Request('https://hedgeright-cache.invalid/nursery-list?src=' + src);
+      const hit = await cache.match(ck);
+      const out = (body) => new Response(body, { status: 200, headers: { ...CORS_HEADERS, 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' } });
+      if (hit) return out(await hit.text());
+      let resp;
+      try {
+        if (src === 'ws') {
+          const rob = await srcRobots('https://www.watershednursery.com');
+          if (!robotsAllows(rob.rules, '/one-page-inventory-list/')) return new Response('robots.txt disallows fetching that page', { status: 403, headers: CORS_HEADERS });
+        }
+        resp = await fetch(src === 'ws' ? WS_URL : UT_URL, { headers: { 'User-Agent': CFN_UA }, redirect: 'follow' });
+      } catch (e) { return new Response('Could not reach the nursery list: ' + ((e && e.message) || String(e)), { status: 502, headers: CORS_HEADERS }); }
+      if (!resp.ok) return new Response('The nursery list returned HTTP ' + resp.status, { status: 502, headers: CORS_HEADERS });
+      let text = (await resp.text()).slice(0, 2000000);
+      if (src === 'ws') {
+        const dec = (s) => s.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#0?39;|&#8217;|&rsquo;/g, "'").replace(/&quot;|&#8220;|&#8221;/g, '"').replace(/&#(\d+);/g, (m, n) => String.fromCharCode(+n)).replace(/\s+/g, ' ').trim();
+        const lines = [];
+        const dm = /Inventory Updated:?\s*(\d+\/\d+\/\d{4})/i.exec(dec(text.replace(/<(script|style)[\s\S]*?<\/\1>/gi, '')));
+        if (dm) lines.push('Inventory Updated: ' + dm[1]);
+        const rows = text.match(/<tr[\s\S]*?<\/tr>/gi) || [];
+        rows.forEach((r) => { const cells = (r.match(/<t[dh][\s\S]*?<\/t[dh]>/gi) || []).map(dec); if (cells.length >= 6) lines.push(cells.join('\t')); });
+        if (lines.length < 10) return new Response('The Watershed page did not contain the inventory table (its layout may have changed). Paste the table instead.', { status: 502, headers: CORS_HEADERS });
+        text = lines.join('\n');
+      } else if (text.split('\n').length < 50 || /<html/i.test(text.slice(0, 500))) {
+        return new Response('The Urban Tree Farm sheet did not come back as a CSV. Paste it instead.', { status: 502, headers: CORS_HEADERS });
+      }
+      try { ctx.waitUntil(cache.put(ck, new Response(text, { headers: { 'Cache-Control': 'public, max-age=3600' } }))); } catch (e) { /* caching is best effort */ }
+      return out(text);
     }
     const who = await identify(request, env);
     if (!who) {
