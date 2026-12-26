@@ -221,16 +221,8 @@ details summary{cursor:pointer;color:var(--mute);font-size:13px}
 #netBadge.busy{background:var(--water2);color:var(--water)}
 #netBadge.bad{background:#F1D8CC;color:var(--alert)}
 #saveWrap{position:relative;display:inline-flex}
-#saveBtn{font-size:12px;padding:3px 9px;border-radius:7px 0 0 7px;border-right:0}
+#saveBtn{font-size:12px;padding:3px 9px}
 #saveBtn.dirty{background:#F6EBD2;border-color:#E4D3A8;color:var(--warn);font-weight:700}
-#saveMore{font-size:11px;padding:3px 6px;border-radius:0 7px 7px 0}
-#saveWrap .menu{display:none;position:absolute;top:26px;left:0;z-index:1500;background:var(--paper);border:1px solid var(--line);
-  border-radius:10px;box-shadow:0 8px 26px rgba(0,0,0,.25);min-width:236px;padding:5px;flex-direction:column}
-#saveWrap.open .menu{display:flex}
-#saveWrap .menu button{background:transparent;border:0;text-align:left;padding:7px 10px;border-radius:6px;font-size:13px;display:flex;justify-content:space-between;gap:12px}
-#saveWrap .menu button:hover{background:var(--paper2)}
-#saveWrap .menu kbd{color:var(--mute);font-size:11px}
-#saveWrap .menu .sep{height:1px;background:var(--line);margin:4px 6px}
 /* Hedgerow navigator: the ranch subtitle doubles as a menu button. Styled to read as
    text with a dotted underline until hovered, not as another toolbar button. */
 #ranchSub .hedgeSel{display:flex;align-items:center;gap:8px;margin-top:5px}
@@ -632,7 +624,7 @@ body.wide{--panelW:560px}
     </g>
   </g>
 </svg><span id="buildTag" title="">HedgeRight</span><span id="headBtns"><button class="small" id="btnSpecies" onclick="openSpeciesGrid()" title="Browse the species library as a spreadsheet">Species</button><button onclick="openSettingsDialog()" title="Settings" style="font-size:19px;line-height:1;padding:3px 9px">⚙</button></span></h1>
-      <div id="histBar"><span id="saveWrap"><button id="saveBtn" onclick="manualSaveClick()" title="Save now (Ctrl+S)">Save</button><button id="saveMore" onclick="toggleSaveMenu(event)" title="More ways to save">▾</button><span id="saveMenuHolder"></span></span><span id="netBadge"></span></div>
+      <div id="histBar"><span id="saveWrap"><button id="saveBtn" onclick="manualSaveClick()" title="Save now (Ctrl+S)">Save</button></span><span id="netBadge"></span></div>
       <div class="sub" id="ranchSub">California native hedgerows, planned by goal and grown on paper first</div>
     </div>
     <div id="grip" title="Drag to resize"></div>
@@ -4337,7 +4329,7 @@ function seedFromPlants(h,i){ return [...new Set(h.rows[i].plants.map(p=>p.sp))]
    shrub species and one ground species per 30 ft (about 4 to 8 plants each), so a 120 ft row comes to about 10 species. A count set
    in the Rows tab always wins. */
 function recSpecies(L){ return {dom:Math.max(1,Math.round(L/80)),mid:L>=40?Math.min(6,Math.max(1,Math.round(L/30))):0,ground:Math.min(6,Math.max(3,Math.round(L/30)))}; }
-const BUILD_ID='2026-12-26 15:30'; /* shown as a tooltip on the HedgeRight title, to tell which copy of the file a browser is running */
+const BUILD_ID='2026-12-26 16:40'; /* shown as a tooltip on the HedgeRight title, to tell which copy of the file a browser is running */
 try{ window.addEventListener('DOMContentLoaded',()=>{ const b=document.getElementById('buildTag'); if(b) b.title='Build '+BUILD_ID; }); console.log('HedgeRight build '+BUILD_ID); }catch(e){}
 const MON_FULL=['January','February','March','April','May','June','July','August','September','October','November','December'];
 function isNativeSp(sp){ return effOrigin(sp)==='Native'; }
@@ -4819,12 +4811,18 @@ function renderRanchSettingsBody(sfx){ sfx=sfx||''; const r=R();
     <p class="small mute">Type an address, place name, or coordinates as <code>lat, lng</code>. Applied when you click OK below.</p>
     <div class="row"><input type="text" id="geo${sfx}" class="grow" placeholder="e.g. 31165 Hwy 128, Yorkville, CA  or  39.045, -123.208" onkeydown="if(event.key==='Enter'){event.preventDefault();geocode('geo${sfx}');}">
       <button class="small" onclick="geocode('geo${sfx}')">Go</button></div>
+    <h2>Saving and backup <span class="mute" style="font-size:12px;font-weight:400">— this device</span></h2>
+    <div class="row" style="align-items:center;gap:10px"><button class="small" onclick="downloadApp()" title="Save this whole app as an HTML file you can open in a real browser">⬇ Download app</button><label class="small" style="display:flex;align-items:center;gap:4px;margin:0;cursor:pointer" title="Automatically save every change to this browser, and to the cloud if configured"><input type="checkbox" id="autoSaveBox" ${autoSaveOn?'checked':''} onchange="setAutoSave(this.checked)"> Auto-save</label></div>
+    <p class="small mute">Download keeps a copy of the whole app, with your data, as one file. Auto-save writes every change to this browser, and to the cloud if it is set up.</p>
+    <div class="row" style="flex-wrap:wrap;gap:6px">${DEMO?`<button class="small" title="Throw away the demo changes and start the demo over" onclick="demoReset()">Reset the demo</button><button class="small" title="Close the demo and go back to your own design" onclick="demoExit()">Leave the demo</button><button class="small" title="Download the whole design as a .json file you can keep as a backup or import elsewhere" onclick="exportJSON()">Export JSON</button>`:`<button class="small" title="Save this design under a name (Ctrl+S). Closes Settings without applying unsaved edits here" onclick="settingsThen(promptSaveAs)">Save As… <span class="mute">(Ctrl+S)</span></button><button class="small" title="Open a design you saved earlier on this device. Closes Settings without applying unsaved edits here" onclick="settingsThen(()=>openRanchesSavesDialog(false))">Open a Saved Design…</button><button class="small" title="Keep a restore point of the design as it is now, on this device (the last 20 are kept)" onclick="snapTake();UI.toast('Snapshot taken')">Take a Snapshot</button><button class="small" title="Download the whole design as a .json file you can keep as a backup or import elsewhere" onclick="exportJSON()">Export JSON</button><button class="small" title="Load a design from a .json file made by Export JSON. Closes Settings without applying unsaved edits here" onclick="document.getElementById('impInputSet${sfx}').click()">Import JSON…</button><input type="file" id="impInputSet${sfx}" accept=".json,.hedgeright.json" style="display:none" onchange="if(this.files[0]){ const f=this.files[0]; settingsThen(()=>importJSON(f)); }"><button class="small" title="Open a sample design in a new browser tab, leaving yours alone" onclick="demoOpen()">Open the demo in a new tab</button><button class="small" title="Copy a link to the sample design to share" onclick="demoCopyLink()">Copy the demo link</button>`}</div>
     <h2>Your access <span class="mute" style="font-size:12px;font-weight:400">— personal, this device only</span></h2>
     <p class="small mute">One access code per person, set once per device — recover it from your password manager if a device gets wiped. Applied when you click OK below.</p>
     <form onsubmit="event.preventDefault();"><label>Access code</label><input type="password" id="accessCode${sfx}" name="hedgeright-access-code" placeholder="access code" value="${esc(codeVal)}" autocomplete="current-password" onchange="_dlgPendingCode=this.value"></form>
     <p class="small mute cloudStatusEl"></p>
     <div class="peopleAccessEl"></div>
     <div class="speciesAdminEl"></div>`; }
+/* Close Settings without applying its pending edits, then run an action that needs the dialog for itself. */
+function settingsThen(fn){ UI.close('cancel'); setTimeout(fn,60); }
 function openSettingsDialog(){
   UI.open('Settings',renderRanchSettingsBody('Dlg'),
     [{label:'Cancel',value:'cancel'},{label:'OK',primary:true,value:'ok'}])
@@ -4857,7 +4855,6 @@ function renderRanch(){ const r=R();
   if(aoi()){ html+=`<p class="small">${aoiAcres().toFixed(1)} acres outlined, ${(hexesInAoi()||[]).length} acre hexes.</p><div class="row"><button class="small" onclick="flyToAoi()">Zoom to it</button><button class="small danger" onclick="commit('Clear study area',()=>setAoi(null));renderPanels()">Clear</button></div>`; }
   else html+=`<p class="small mute">Outline the ground you are considering and every acre in it gets read and ranked. <button class="small" onclick="toggleMode('aoi')">Draw study area</button></p>`;
   html+=`<p class="small mute">Lost track of what you've drawn? <button class="small" onclick="fitAllView()">Zoom to everything</button> frames every hedgerow and water node on the ranch.</p>`;
-  html+=`<h2>Save and backup</h2><div class="row" style="align-items:center"><button class="small" onclick="downloadApp()" title="Save this whole app as an HTML file you can open in a real browser">⬇ Download app</button><label class="small" style="display:flex;align-items:center;gap:4px;margin:0;cursor:pointer" title="Automatically save every change to this browser, and to the cloud if configured"><input type="checkbox" id="autoSaveBox" checked onchange="setAutoSave(this.checked)"> Auto-save</label></div><p class="small mute">Download keeps a copy of the whole app, with your data, as one file. Auto-save writes every change to this browser, and to the cloud if it is set up.</p>`;
   setHtml('tab-ranch',html); saveBadge(); renderCloudStatus(); renderPeopleAccess(); renderSpeciesAdmin(); }
 /* Accepts either "lat, lng" (jumps instantly, no network) or a free-text place/address
    (geocoded via Nominatim — needs a real browser tab, not the sandboxed preview). */
@@ -8144,19 +8141,6 @@ function persistNow(){ if(DEMO_RESETTING) return; if(DEMO){ try{ localStorage.se
 function manualSaveClick(){ clearTimeout(_saveT); persistNow(); }
 let _saveT=null;
 function saveSoon(){ markDirty(true); if(!autoSaveOn) return; clearTimeout(_saveT); _saveT=setTimeout(persistNow,1200); }
-function toggleSaveMenu(e){ if(e) e.stopPropagation(); const w=document.getElementById('saveWrap'); w.classList.toggle('open');
-  document.getElementById('saveMenuHolder').innerHTML=w.classList.contains('open')?`<div class="menu">
-    <button onclick="promptSaveAs();toggleSaveMenu()">Save As… <kbd>Ctrl+S</kbd></button>
-    ${DEMO?`<button onclick="demoReset()">Reset the demo</button><button onclick="demoExit()">Leave the demo</button><div class="sep"></div><button onclick="exportJSON();toggleSaveMenu()">Export JSON</button>`:`<button onclick="toggleSaveMenu();openRanchesSavesDialog(false)">Open a Saved Design…</button>
-    <button onclick="snapTake();toggleSaveMenu()">Take a Snapshot</button>
-    <div class="sep"></div>
-    <button onclick="exportJSON();toggleSaveMenu()">Export JSON</button>
-    <button onclick="document.getElementById('impInput').click();toggleSaveMenu()">Import JSON…</button>
-    <div class="sep"></div>
-    <button onclick="demoOpen();toggleSaveMenu()">Open the demo in a new tab</button>
-    <button onclick="demoCopyLink();toggleSaveMenu()">Copy the demo link</button>`}
-  </div>`:''; }
-document.addEventListener('click',e=>{ const w=document.getElementById('saveWrap'); if(w&&w.classList.contains('open')&&!w.contains(e.target)) w.classList.remove('open'); });
 function savesHtml(){ const idx=saveIndex().sort((a,b)=>b.at-a.at);
   if(!idx.length) return `<p class="small mute">Nothing saved yet.</p>`;
   return `<div class="slist">`+idx.map(s=>`<div class="srow" onclick="openSave('${esc(s.name)}')"><span class="grow">${esc(s.name)}</span><span class="small mute">${new Date(s.at).toLocaleDateString()}</span>
